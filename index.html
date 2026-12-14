@@ -9,7 +9,9 @@
 @media(prefers-color-scheme:dark){:root{--bg:#0b141a;--hd:#202c33;--in:#202c33;--out:#005c4b;--tx:#e9edef;--mu:#8696a0;--cd:#1f2c34}}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
 body{font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--tx);padding-top:env(safe-area-inset-top)}
+#root{height:100%}
 #app{display:flex;flex-direction:column;height:100%}
+#pin{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:500;width:auto;box-shadow:0 2px 6px #0006}
 header{background:var(--hd);color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center}
 header b{flex:1;font-size:17px}header small{opacity:.8}
 header button{background:none;border:0;color:#fff;font-size:13px}
@@ -51,7 +53,7 @@ footer button{border:0;background:var(--ac);color:#fff;border-radius:50%;width:4
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
-const APP_URL=''; // адрес программы на GitHub Pages (если пусто — берётся адрес открытой страницы)
+const APP_URL='https://mikevasovsky3-hash.github.io/DetiUmmi/'; // адрес программы на GitHub Pages (если пусто — берётся адрес открытой страницы)
 const URL_='https://mitxijdjteivzpzfyqyf.supabase.co';
 const KEY_='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pdHhpamRqdGVpdnpwemZ5cXlmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyNDE2MTMsImV4cCI6MjExMjgxNzYxM30.CU6bN6xpUF4YeiEZa30b0VMeOwv0bVYHf1r6GPv-3V0';
 const sb=supabase.createClient(URL_,KEY_);
@@ -59,7 +61,7 @@ const $=s=>document.querySelector(s);
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dg=p=>String(p||'').replace(/\D/g,'');
 const T={chat:'Чат',route:'Маршрут',people:'Люди',map:'Карта',dm:'Личные'};
-let al=[],me,prof,drv,profiles={},msgs=[],votes={},bus={},tab='chat',peer=null,actx,rg,map,mk,pos,lastFix=0,gw,iv,wl;
+let sg,fitted=false,al=[],me,prof,drv,profiles={},msgs=[],votes={},bus={},tab='chat',peer=null,actx,rg,map,mk,pos,lastFix=0,gw,iv,wl;
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',3500)}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -100,7 +102,7 @@ function out(){sb.auth.signOut().then(()=>location.reload())}
 /* ---------- данные ---------- */
 async function start(){
  $('#root').innerHTML=`<div id=app><header><b>🚌 Дети Уммы</b><small>${esc(prof.name)}${drv?' · водитель':''}</small><button onclick=out()>Выйти</button></header><nav id=nav></nav>
- <div id=list></div><div id=map><div id=note></div></div><div id=chips></div><footer id=comp><input id=txt placeholder="Сообщение" onkeydown="if(event.key==='Enter')send()"><button onclick=send()>➤</button></footer></div>`;
+ <div id=list></div><div id=map><div id=note></div><button id=pin class=btn onclick=setPin()>📍 Моя остановка — это место</button></div><div id=chips></div><footer id=comp><input id=txt placeholder="Сообщение" onkeydown="if(event.key==='Enter')send()"><button onclick=send()>➤</button></footer></div>`;
  await load();
  if(drv)sb.from('messages').delete().lt('created_at',new Date(Date.now()-7*864e5).toISOString());
  sb.channel('rt')
@@ -183,7 +185,7 @@ function routeHtml(){
 }
 function newPoll(){const d=new Date(Date.now()+864e5).toLocaleDateString('ru',{weekday:'long',day:'numeric',month:'long'});post('poll','Завтра, '+d)}
 function eta(id){const p=profiles[id],m=prompt('Через сколько минут буду?','10');if(m)post('eta',`${p.stop} · ${p.child||p.name} — буду через ${m} мин`)}
-function arrived(id){const p=profiles[id];post('arrived',`${p.stop} · ${p.child||p.name} — Прибыл`)}
+function arrived(id){const p=profiles[id];post('arrived',`${p.stop} · ${p.child||p.name} — Прибыл`);if(pos&&p.lat==null){const u={lat:pos.latitude,lon:pos.longitude};sb.from('profiles').update(u).eq('id',id);Object.assign(p,u)}}
 async function wake(id){
  const t0=new Date().toISOString();
  for(let i=0;i<3;i++){
@@ -256,12 +258,24 @@ async function delP(id){const p=profiles[id];if(!confirm('Удалить '+p.nam
 /* ---------- карта ---------- */
 function initMap(){
  if(!map){map=L.map('map').setView([37.0,35.32],13);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
-  mk=L.marker([37,35.32],{icon:L.divIcon({html:'<div style="font-size:32px">🚌</div>',className:'',iconSize:[32,32]})})}
- setTimeout(()=>{map.invalidateSize();updBus()},50);
+  mk=L.marker([37,35.32],{icon:L.divIcon({html:'<div style="font-size:32px">🚌</div>',className:'',iconSize:[32,32]})});sg=L.layerGroup().addTo(map)}
+ setTimeout(()=>{map.invalidateSize();updBus();updStops()},50);$('#pin').style.display=drv?'none':'block';
+}
+function updStops(){
+ if(!map||!sg)return;sg.clearLayers();const pts=[];
+ Object.values(profiles).forEach(p=>{if(p.lat==null||(!drv&&p.id!==me.id))return;
+  L.circleMarker([p.lat,p.lon],{radius:9,color:'#fff',weight:2,fillColor:p.role==='educator'?'#1e88e5':'#00a884',fillOpacity:1}).bindTooltip(String(p.stop||p.name).replace(/</g,''),{permanent:true,direction:'top',offset:[0,-8]}).addTo(sg);pts.push([p.lat,p.lon])});
+ if(pts.length&&!fitted&&!(bus&&bus.active)){map.fitBounds(pts,{padding:[40,40],maxZoom:16});fitted=true}
+}
+function setPin(){
+ navigator.geolocation.getCurrentPosition(async p=>{const u={lat:p.coords.latitude,lon:p.coords.longitude};
+  const r=await sb.from('profiles').update(u).eq('id',me.id);if(r.error)return toast(r.error.message);
+  Object.assign(profiles[me.id],u);toast('Остановка сохранена');fitted=false;updStops()},
+  e=>toast('Нет доступа к геопозиции: '+e.message),{enableHighAccuracy:true});
 }
 function updBus(){
  if(!map)return;const on=bus&&bus.active&&bus.lat!=null;
- $('#note').textContent=on?'🚌 Автобус в пути':'Маршрут сейчас не идёт';
+ $('#note').textContent=on?'🚌 Автобус в пути':(drv?'Маршрут не начат: вкладка «Маршрут» → «Начать»':'Маршрут сейчас не идёт');
  if(on){mk.setLatLng([bus.lat,bus.lon]).addTo(map);if(tab==='map')map.panTo([bus.lat,bus.lon])}else mk.remove();
 }
 
