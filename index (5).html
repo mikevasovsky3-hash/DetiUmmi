@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#008069">
+<title>Дети Уммы</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#efeae2;--hd:#008069;--in:#fff;--out:#d9fdd3;--tx:#111;--mu:#667781;--ac:#00a884;--cd:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#0b141a;--hd:#202c33;--in:#202c33;--out:#005c4b;--tx:#e9edef;--mu:#8696a0;--cd:#1f2c34}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--tx);padding-top:env(safe-area-inset-top)}
+#app{display:flex;flex-direction:column;height:100%}
+header{background:var(--hd);color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center}
+header b{flex:1;font-size:17px}header small{opacity:.8}
+header button{background:none;border:0;color:#fff;font-size:13px}
+nav{display:flex;background:var(--hd)}
+nav a{flex:1;text-align:center;padding:9px 0;color:#ffffffb0;border-bottom:3px solid transparent;cursor:pointer}
+nav a.on{color:#fff;border-color:#25d366}
+#list{flex:1;overflow:auto;padding:10px}
+#map{flex:1;display:none;position:relative}
+.b{max-width:80%;padding:6px 10px;margin:4px 0;border-radius:10px;background:var(--in);box-shadow:0 1px 1px #0002;width:fit-content}
+.b.me{background:var(--out);margin-left:auto}
+.b i{display:block;font-size:12px;color:var(--ac);font-style:normal;font-weight:600}
+.b s{font-size:11px;color:var(--mu);text-decoration:none;float:right;margin:4px 0 0 10px}
+.sys{margin:6px auto;background:#ffeeba;color:#333;padding:5px 12px;border-radius:10px;width:fit-content;max-width:90%;text-align:center;font-size:14px}
+.sys.ok{background:#d1f5d3}
+.card{background:var(--cd);border-radius:12px;padding:12px;margin:8px auto;max-width:92%;box-shadow:0 1px 2px #0003}
+.card button,.row button,.btn{border:1px solid var(--ac);background:none;color:var(--ac);border-radius:18px;padding:7px 14px;margin:6px 6px 0 0;font-size:14px}
+.card button.on{background:var(--ac);color:#fff}
+.btn{background:var(--ac);color:#fff;border:0;padding:11px 18px;width:100%;margin:8px 0;font-size:16px}
+.btn.red{background:#d93025}
+.row{background:var(--cd);border-radius:12px;padding:10px;margin:8px 0}
+.row.no{opacity:.5}
+.row a{color:var(--ac);text-decoration:none;margin-right:10px}
+footer{display:none;padding:8px;gap:8px;background:var(--hd);padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+footer input{flex:1;border:0;border-radius:20px;padding:11px 14px;font-size:16px;background:var(--in);color:var(--tx)}
+footer button{border:0;background:var(--ac);color:#fff;border-radius:50%;width:44px;font-size:18px}
+.chips{display:flex;gap:6px;overflow:auto;padding:6px 8px;background:var(--hd)}
+.chips span{white-space:nowrap;background:#ffffff26;color:#fff;border-radius:14px;padding:5px 11px;font-size:13px}
+.auth{max-width:380px;margin:8vh auto;padding:20px}.auth h1{text-align:center;color:var(--ac)}
+.auth input{width:100%;padding:12px;margin:6px 0;border:1px solid #8886;border-radius:8px;font-size:16px;background:var(--in);color:var(--tx)}
+#alarm{display:none;position:fixed;inset:0;background:#d93025;color:#fff;z-index:99;flex-direction:column;align-items:center;justify-content:center;font-size:28px;text-align:center;animation:bl 1s infinite}
+@keyframes bl{50%{background:#7a0b05}}
+#alarm button{font-size:22px;padding:16px 30px;border:0;border-radius:30px;margin-top:30px}
+#toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 16px;border-radius:16px;display:none;z-index:50}
+#note{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:500;background:var(--cd);padding:6px 14px;border-radius:14px;box-shadow:0 1px 4px #0005}
+.warn{background:#d93025;color:#fff;padding:8px;border-radius:8px;margin:6px 0;display:none}
+</style></head><body>
+<div id="root"></div><div id="alarm">🚌<br>Водитель ждёт!<br><button onclick="ack()">Я выхожу</button></div><div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const APP_URL=''; // адрес программы на GitHub Pages (если пусто — берётся адрес открытой страницы)
+const URL_='https://mitxijdjteivzpzfyqyf.supabase.co';
+const KEY_='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pdHhpamRqdGVpdnpwemZ5cXlmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyNDE2MTMsImV4cCI6MjExMjgxNzYxM30.CU6bN6xpUF4YeiEZa30b0VMeOwv0bVYHf1r6GPv-3V0';
+const sb=supabase.createClient(URL_,KEY_);
+const $=s=>document.querySelector(s);
+const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dg=p=>String(p||'').replace(/\D/g,'');
+const T={chat:'Чат',route:'Маршрут',people:'Люди',map:'Карта',dm:'Личные'};
+let al=[],me,prof,drv,profiles={},msgs=[],votes={},bus={},tab='chat',peer=null,actx,rg,map,mk,pos,lastFix=0,gw,iv,wl;
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',3500)}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- вход ---------- */
+function authView(reg){
+ $('#root').innerHTML=`<div class="auth"><h1>🚌 Дети Уммы</h1>
+ ${reg?'<input id=n placeholder="Ваше имя (видно в группе)">':''}
+ <input id=p type=tel placeholder="Номер WhatsApp">
+ <input id=w type=password placeholder="Пароль (мин. 6 символов)">
+ ${reg?'<input id=c placeholder="Имя ребёнка"><input id=s placeholder="Остановка (название)">':''}
+ <button class=btn onclick="doAuth(${!!reg})">${reg?'Зарегистрироваться':'Войти'}</button>
+ </div>`;
+}
+async function doAuth(reg){
+ const email=dg($('#p').value)+'@umma-bus.app',password=$('#w').value;
+ if(dg($('#p').value).length<6)return toast('Введите номер');
+ const r=reg?await sb.auth.signUp({email,password,options:{data:{name:$('#n').value.trim(),phone:dg($('#p').value),child:$('#c').value.trim(),stop:$('#s').value.trim()}}}):await sb.auth.signInWithPassword({email,password});
+ if(r.error)return toast(r.error.message);
+ if(!r.data.session)return toast('Отключите Confirm email в Supabase');
+ init();
+}
+async function init(){
+ const {data:{session}}=await sb.auth.getSession();
+ if(!session)return authView();
+ me=session.user;
+ const {data}=await sb.from('profiles').select('*').eq('id',me.id).single();
+ if(!data){await sb.auth.signOut();return authView()}
+ prof=data;drv=prof.role==='driver';
+ $('#root').innerHTML=`<div class="auth"><h1>Разрешения</h1><p>Чтобы не пропустить автобус, разрешите уведомления и звук.${drv?' Для маршрута понадобится доступ к геопозиции.':''}</p><button class=btn onclick="allow()">Разрешить и продолжить</button></div>`;
+}
+async function allow(){
+ try{await Notification.requestPermission()}catch(e){}
+ try{actx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}
+ start();
+}
+function out(){sb.auth.signOut().then(()=>location.reload())}
+
+/* ---------- данные ---------- */
+async function start(){
+ $('#root').innerHTML=`<div id=app><header><b>🚌 Дети Уммы</b><small>${esc(prof.name)}${drv?' · водитель':''}</small><button onclick=out()>Выйти</button></header><nav id=nav></nav>
+ <div id=list></div><div id=map><div id=note></div></div><div id=chips></div><footer id=comp><input id=txt placeholder="Сообщение" onkeydown="if(event.key==='Enter')send()"><button onclick=send()>➤</button></footer></div>`;
+ await load();
+ if(drv)sb.from('messages').delete().lt('created_at',new Date(Date.now()-7*864e5).toISOString());
+ sb.channel('rt')
+ .on('postgres_changes',{event:'*',schema:'public',table:'messages'},e=>{if(e.eventType==='INSERT')msgs.push(e.new);if(e.eventType==='DELETE')msgs=msgs.filter(m=>m.id!==e.old.id);draw()})
+ .on('postgres_changes',{event:'*',schema:'public',table:'votes'},e=>{const r=e.new;if(r){(votes[r.poll_id]??={})[r.user_id]=r.vote;draw()}})
+ .on('postgres_changes',{event:'*',schema:'public',table:'bus'},e=>{bus=e.new;updBus()})
+ .on('postgres_changes',{event:'INSERT',schema:'public',table:'alerts',filter:'user_id=eq.'+me.id},()=>ring())
+ .subscribe();
+ draw();
+}
+async function load(){
+ const since=new Date(Date.now()-7*864e5).toISOString();
+ const [a,b,c,d]=await Promise.all([sb.from('profiles').select('*'),sb.from('messages').select('*').gte('created_at',since).order('created_at'),sb.from('votes').select('*'),sb.from('bus').select('*').single()]);
+ profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);
+ msgs=b.data||[];votes={};(c.data||[]).forEach(r=>(votes[r.poll_id]??={})[r.user_id]=r.vote);bus=d.data||{};
+}
+async function post(kind,body,thread=null){const r=await sb.from('messages').insert({author:me.id,author_name:prof.name,kind,body,thread});if(r.error)toast(r.error.message)}
+
+/* ---------- экран ---------- */
+function go(t){tab=t;peer=null;if(drv&&t!=='chat'&&t!=='map')Promise.all([sb.from('profiles').select('*'),sb.from('alerts').select('user_id')]).then(([a,b])=>{profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);al=b.data||[];draw()});draw()}
+function draw(){
+ const tabs=drv?['chat','route','people','map','dm']:['chat','map','dm'];
+ $('#nav').innerHTML=tabs.map(t=>`<a class="${t===tab?'on':''}" onclick="go('${t}')">${t==='dm'&&!drv?'Водителю':T[t]}</a>`).join('');
+ const isMap=tab==='map';$('#map').style.display=isMap?'block':'none';$('#list').style.display=isMap?'none':'block';
+ const showC=(tab==='chat'&&drv)||(tab==='dm'&&(peer||!drv));
+ $('#comp').style.display=showC?'flex':'none';
+ $('#chips').innerHTML=(tab==='chat'&&drv)?`<div class=chips>${['Выезжаю из садика','Опаздываю на 10 минут','Уважаемые родители, '].map(t=>`<span onclick="$('#txt').value='${t}';$('#txt').focus()">${t}</span>`).join('')}</div>`:'';
+ if(isMap){initMap();return}
+ const L=$('#list');
+ L.innerHTML=tab==='people'?peopleHtml():tab==='route'?routeHtml():(tab==='dm'&&drv&&!peer)?peersHtml():chatHtml();
+ if(tab==='chat'||tab==='dm')L.scrollTop=L.scrollHeight;
+}
+function chatHtml(){
+ const th=tab==='chat'?null:(drv?peer:me.id);
+ let h=(tab==='dm'&&drv)?'<div class=row onclick="peer=null;draw()">← Назад</div>':'';
+ if(tab==='dm'&&!drv)h+='<div class=sys>Личный чат с водителем</div>';
+ return h+msgs.filter(m=>(m.thread||null)===th).map(msgHtml).join('');
+}
+function msgHtml(m){
+ const mine=m.author===me.id,t=new Date(m.created_at).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});
+ if(m.kind==='arrived')return`<div class="sys ok">✅ ${esc(m.body)} <small>${t}</small></div>`;
+ if(m.kind==='eta')return`<div class=sys>🚌 ${esc(m.body)} <small>${t}</small></div>`;
+ if(m.kind==='poll'){
+  const v=votes[m.id]||{};
+  if(drv){const y=Object.values(v).filter(x=>x==='yes').length,n=Object.values(v).filter(x=>x==='no').length,tot=Object.values(profiles).filter(p=>p.role!=='driver').length;
+   return`<div class=card>🗓 <b>${esc(m.body)}</b><br>👍 ${y} · ❌ ${n} · без ответа ${tot-y-n}</div>`}
+  return`<div class=card>🗓 <b>${esc(m.body)}</b><br>Ребёнок едет?<br><button class="${v[me.id]==='yes'?'on':''}" onclick="vote('${m.id}','yes')">👍 Едем</button><button class="${v[me.id]==='no'?'on':''}" onclick="vote('${m.id}','no')">❌ Не едем</button></div>`;
+ }
+ const who=(!mine&&(tab==='chat'||drv))?`<i>${esc(m.author_name)}</i>`:'';
+ return`<div class="b ${mine?'me':''}">${who}${esc(m.body)}<s>${t}</s></div>`;
+}
+function peersHtml(){
+ const ps=Object.values(profiles).filter(p=>p.role!=='driver');
+ if(!ps.length)return'<div class=sys>Родителей пока нет</div>';
+ return ps.map(p=>{const n=msgs.filter(m=>m.thread===p.id).length;return`<div class=row onclick="peer='${p.id}';draw()"><b>${esc(p.name)}</b> · ${esc(p.child)}<br><small>${esc(p.stop)} · сообщений: ${n}</small></div>`}).join('');
+}
+async function vote(pid,v){
+ const r=await sb.from('votes').upsert({poll_id:pid,user_id:me.id,vote:v});
+ if(r.error)return toast(r.error.message);
+ (votes[pid]??={})[me.id]=v;draw();
+}
+async function send(){
+ const t=$('#txt').value.trim();if(!t)return;$('#txt').value='';
+ await post('text',t,tab==='chat'?null:(drv?peer:me.id));
+}
+
+/* ---------- водитель: маршрут ---------- */
+function routeHtml(){
+ const poll=[...msgs].reverse().find(m=>m.kind==='poll'),v=poll?votes[poll.id]||{}:{};
+ const ps=Object.values(profiles).filter(p=>p.role!=='driver').sort((a,b)=>(a.stop||'').localeCompare(b.stop||'','ru'));
+ const y=ps.filter(p=>v[p.id]==='yes').length,n=ps.filter(p=>v[p.id]==='no').length;
+ let h=`<div class="warn" id=warn>⚠ Геопозиция не передаётся!</div>
+ <button class="btn ${gw!=null?'red':''}" onclick="${gw!=null?'stopRoute()':'startRoute()'}">${gw!=null?'⏹ Завершить маршрут':'▶ Начать маршрут (геопозиция)'}</button>
+ <button class=btn onclick="newPoll()">🗓 Отправить опрос на завтра</button>
+ <button class=btn onclick="invite()">🔗 Пригласить по QR / ссылке</button>
+ <div class=sys>${poll?`👍 ${y} · ❌ ${n} · без ответа ${ps.length-y-n}`:'Опроса ещё не было'}</div>`;
+ return h+ps.map(p=>{const s=v[p.id];return`<div class="row ${s==='yes'?'':'no'}"><b>${s==='yes'?'👍':s==='no'?'❌':'⏳'} ${esc(p.stop)}</b> · ${esc(p.child)}<br><small>${esc(p.name)}</small><br>
+ <button onclick="eta('${p.id}')">⏱ Буду через…</button><button onclick="arrived('${p.id}')">✅ Прибыл</button><button onclick="wake('${p.id}')">⏰ Разбудить</button><br>
+ <a href="tel:+${dg(p.phone)}">📞 Позвонить</a><a href="https://wa.me/${dg(p.phone)}" target=_blank>💬 WhatsApp</a></div>`}).join('');
+}
+function newPoll(){const d=new Date(Date.now()+864e5).toLocaleDateString('ru',{weekday:'long',day:'numeric',month:'long'});post('poll','Завтра, '+d)}
+function eta(id){const p=profiles[id],m=prompt('Через сколько минут буду?','10');if(m)post('eta',`${p.stop} · ${p.child||p.name} — буду через ${m} мин`)}
+function arrived(id){const p=profiles[id];post('arrived',`${p.stop} · ${p.child||p.name} — Прибыл`)}
+async function wake(id){
+ const t0=new Date().toISOString();
+ for(let i=0;i<3;i++){
+  if(i>0){toast('Ждём ответа 60 сек…');await sleep(60000);
+   const {data}=await sb.from('alerts').select('ack').eq('user_id',id).gte('created_at',t0).eq('ack',true);
+   if(data&&data.length)return toast('✅ Родитель ответил')}
+  await sb.from('alerts').insert({user_id:id});toast(`Будим: попытка ${i+1} из 3`);
+ }
+ toast('Не отвечает — позвоните ему');
+}
+async function startRoute(){
+ try{wl=await navigator.wakeLock.request('screen')}catch(e){}
+ gw=navigator.geolocation.watchPosition(p=>{pos=p.coords;lastFix=Date.now()},e=>toast('Геопозиция: '+e.message),{enableHighAccuracy:true,maximumAge:0,timeout:10000});
+ iv=setInterval(async()=>{
+  if(pos)await sb.from('bus').update({lat:pos.latitude,lon:pos.longitude,active:true,updated_at:new Date().toISOString()}).eq('id',1);
+  const w=$('#warn');if(w)w.style.display=Date.now()-lastFix>10000?'block':'none';
+ },3000);
+ post('text','🚌 Выезжаю! Автобус на карте.');draw();
+}
+async function stopRoute(){
+ navigator.geolocation.clearWatch(gw);clearInterval(iv);gw=null;try{wl&&wl.release()}catch(e){}
+ await sb.from('bus').update({active:false}).eq('id',1);draw();
+}
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&gw!=null){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}});
+
+async function invite(){
+ const edu=prompt('Кого приглашаем?\n1 — родитель\n2 — воспитатель','1')==='2';
+ const stop=prompt(edu?'Название остановки / места, где вас встречает воспитатель':'Название остановки');if(!stop)return;
+ const kids=edu?0:(parseInt(prompt('Сколько детей на этой остановке?','1'))||1);
+ const r=await sb.rpc('make_invite',{p_stop:stop,p_kids:kids,p_role:edu?'educator':'parent'});if(r.error)return toast(r.error.message);
+ const link=(APP_URL||location.origin+location.pathname)+'?i='+r.data;
+ const o=document.createElement('div');
+ o.style.cssText='position:fixed;inset:0;background:#000b;z-index:90;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto';
+ o.innerHTML=`<div class=card style="text-align:center;width:100%;max-width:340px"><b>${esc(stop)}</b> · ${edu?'воспитатель':'детей: '+kids}<div id=qrc style="display:flex;justify-content:center;margin:14px 0;background:#fff;padding:12px;border-radius:8px"></div><small>Действует 48 часов, работает один раз</small><a class=btn style="display:block;text-decoration:none;text-align:center" target=_blank href="https://wa.me/?text=${encodeURIComponent('Дети Уммы: регистрация, остановка «'+stop+'». Откройте ссылку (работает один раз, 48 часов): '+link)}">Отправить в WhatsApp</a><a class=btn style="display:block;text-decoration:none;text-align:center" href="${link}" target=_blank>Открыть</a><button class="btn red" onclick="this.closest('.card').parentNode.remove()">Закрыть</button></div>`;
+ document.body.appendChild(o);
+ new QRCode(o.querySelector('#qrc'),{text:link,width:200,height:200});
+}
+async function inviteView(code){
+ const r=await sb.rpc('invite_info',{p_code:code});
+ if(!r.data){$('#root').innerHTML='<div class=auth><h1>🚌 Дети Уммы</h1><p style="text-align:center">Ссылка недействительна или уже использована. Попросите водителя прислать новую.</p></div>';return}
+ const k=r.data.kids;
+ $('#root').innerHTML=`<div class=auth><h1>🚌 Дети Уммы</h1><p style="text-align:center">${r.data.role==='educator'?'Воспитатель':'Остановка'}: <b>${esc(r.data.stop)}</b></p><input id=n placeholder="Ваше имя (мама, папа, бабушка…)"><input id=p type=tel placeholder="Номер WhatsApp"><input id=w type=password placeholder="Придумайте пароль (мин. 6)">${Array.from({length:k},(_,i)=>`<input class=kid placeholder="Имя ребёнка ${i+1}">`).join('')}<button class=btn onclick="useInvite('${code}')">Зарегистрироваться</button></div>`;
+}
+async function useInvite(code){
+ const ph=dg($('#p').value),pw=$('#w').value,kids=[...document.querySelectorAll('.kid')].map(i=>i.value.trim()).filter(Boolean).join(', ');
+ const r=await sb.rpc('use_invite',{p_code:code,p_name:$('#n').value,p_phone:ph,p_child:kids,p_pw:pw});
+ if(r.error)return toast(r.error.message);
+ const s=await sb.auth.signInWithPassword({email:ph+'@umma-bus.app',password:pw});
+ if(s.error)return toast(s.error.message);
+ history.replaceState(null,'',location.pathname);init();
+}
+function peopleHtml(){
+ const polls=msgs.filter(m=>m.kind==='poll'),ps=Object.values(profiles).filter(p=>p.role!=='driver').sort((a,b)=>(a.stop||'').localeCompare(b.stop||'','ru'));
+ if(!ps.length)return'<div class=sys>Пока никого нет. Создайте приглашение во вкладке «Маршрут».</div>';
+ return`<div class=sys>Статистика за 7 дней · опросов: ${polls.length}</div>`+ps.map(p=>{
+  const v=polls.map(m=>(votes[m.id]||{})[p.id]),y=v.filter(x=>x==='yes').length,n=v.filter(x=>x==='no').length,w=al.filter(a=>a.user_id===p.id).length;
+  return`<div class=row><b>${p.role==='educator'?'👩‍🏫':'👨‍👩‍👧'} ${esc(p.stop)}</b> · ${esc(p.child||'—')}<br><small>${esc(p.name)} · +${esc(p.phone)}</small><br><small>👍 ${y} · ❌ ${n} · без ответа ${polls.length-y-n} · будили всего: ${w}</small><br>
+  <button onclick="editP('${p.id}')">✏️ Изменить</button><button onclick="pwP('${p.id}')">🔑 Пароль</button><button onclick="delP('${p.id}')">🗑 Удалить</button><br><a href="tel:+${dg(p.phone)}">📞 Позвонить</a><a href="https://wa.me/${dg(p.phone)}" target=_blank>💬 WhatsApp</a></div>`}).join('');
+}
+async function editP(id){
+ const p=profiles[id],name=prompt('Имя',p.name);if(name===null)return;
+ const stop=prompt('Остановка',p.stop||'');if(stop===null)return;
+ const child=prompt('Дети (через запятую)',p.child||'');if(child===null)return;
+ const u={name:name.trim()||p.name,stop:stop.trim(),child:child.trim()};
+ const r=await sb.from('profiles').update(u).eq('id',id);
+ if(r.error)return toast(r.error.message);Object.assign(p,u);draw();
+}
+async function pwP(id){const pw=prompt('Новый пароль (мин. 6 символов)');if(!pw)return;const r=await sb.rpc('admin_password',{p_id:id,p_pw:pw});toast(r.error?r.error.message:'Пароль изменён')}
+async function delP(id){const p=profiles[id];if(!confirm('Удалить '+p.name+' ('+p.stop+') и всю историю?'))return;const r=await sb.rpc('admin_delete',{p_id:id});if(r.error)return toast(r.error.message);delete profiles[id];draw()}
+/* ---------- карта ---------- */
+function initMap(){
+ if(!map){map=L.map('map').setView([37.0,35.32],13);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  mk=L.marker([37,35.32],{icon:L.divIcon({html:'<div style="font-size:32px">🚌</div>',className:'',iconSize:[32,32]})})}
+ setTimeout(()=>{map.invalidateSize();updBus()},50);
+}
+function updBus(){
+ if(!map)return;const on=bus&&bus.active&&bus.lat!=null;
+ $('#note').textContent=on?'🚌 Автобус в пути':'Маршрут сейчас не идёт';
+ if(on){mk.setLatLng([bus.lat,bus.lon]).addTo(map);if(tab==='map')map.panTo([bus.lat,bus.lon])}else mk.remove();
+}
+
+/* ---------- будильник у родителя ---------- */
+function ring(){
+ $('#alarm').style.display='flex';
+ const beep=()=>{if(!actx)return;const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.5;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.4)};
+ clearInterval(rg);rg=setInterval(()=>{beep();navigator.vibrate&&navigator.vibrate([300,150,300])},900);
+ try{if(Notification.permission==='granted')new Notification('🚌 Водитель ждёт!',{body:'Выходите к остановке',requireInteraction:true})}catch(e){}
+}
+async function ack(){clearInterval(rg);$('#alarm').style.display='none';await sb.from('alerts').update({ack:true}).eq('user_id',me.id).eq('ack',false)}
+
+const IC=new URLSearchParams(location.search).get('i');IC?inviteView(IC):init();
+</script></body></html>
