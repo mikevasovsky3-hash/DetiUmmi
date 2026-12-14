@@ -13,8 +13,18 @@
         : null;
 
       // Simple Auth State
-      let currentUser = JSON.parse(localStorage.getItem('detiUmmi_user')) || null;
-      let users = JSON.parse(localStorage.getItem('detiUmmi_users')) || {}; // fallback cache
+      function readStoredJson(key, fallback) {
+        try {
+          const value = localStorage.getItem(key);
+          return value ? JSON.parse(value) : fallback;
+        } catch (e) {
+          localStorage.removeItem(key);
+          return fallback;
+        }
+      }
+
+      let currentUser = readStoredJson('detiUmmi_user', null);
+      let users = readStoredJson('detiUmmi_users', {}); // fallback cache
 
       const I18N = {
         ru: {
@@ -223,9 +233,26 @@
             <input type="text" id="authName" class="form-field" placeholder="Имя родителя (для регистрации)">
             <input type="password" id="authPass" class="form-field" placeholder="Пароль">
             <button class="btn-primary" data-action="auth-login" type="button">Войти</button>
-            <button class="btn-outline" style="margin-top: 10px;" data-action="auth-register" type="button">Регистрация</button>
+            <button class="btn-outline" style="margin-top: 10px;" data-action="open-register-modal" type="button">Регистрация</button>
           </div>
         `;
+      }
+
+      function renderRegisterModal() {
+        return (
+          '<div class="modal-backdrop" data-action="close-modal-backdrop">' +
+            '<div class="modal-card">' +
+              '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">' +
+                '<strong>Регистрация</strong>' +
+                '<button class="icon-btn" style="color:var(--wa-text-secondary);" data-action="close-modal">✕</button>' +
+              '</div>' +
+              '<input type="text" id="regPhone" class="form-field" placeholder="Номер WhatsApp (логин)">' +
+              '<input type="text" id="regName" class="form-field" placeholder="Имя родителя">' +
+              '<input type="password" id="regPass" class="form-field" placeholder="Пароль">' +
+              '<button class="btn-primary" style="margin-top:10px;" data-action="auth-register">Зарегистрироваться</button>' +
+            '</div>' +
+          '</div>'
+        );
       }
 
       async function handleLogin() {
@@ -301,17 +328,19 @@
             showToast('Ошибка регистрации: ' + error.message);
             return;
           }
+          
+          currentUser = { phone, name, role: 'user' };
+          localStorage.setItem('detiUmmi_user', JSON.stringify(currentUser));
+          render();
           showToast('Регистрация в Supabase успешна!');
-          return;
-        }
-
-        if (users[phone]) {
-          showToast('Пользователь с таким номером уже существует');
           return;
         }
 
         users[phone] = { name, pass, relatives: [] };
         localStorage.setItem('detiUmmi_users', JSON.stringify(users));
+        currentUser = { phone, name, role: 'user' };
+        localStorage.setItem('detiUmmi_user', JSON.stringify(currentUser));
+        render();
         showToast('Регистрация успешна!');
       }
 
@@ -375,6 +404,21 @@
 
       function familyLabel(f) {
         return state.lang === 'ar' ? f.labelAr : f.labelRu;
+      }
+
+      function t(key) {
+        if (!I18N[state.lang]) return key;
+        return I18N[state.lang][key] || key;
+      }
+
+      function showAddRelativeModal() {
+        if (!currentUser) {
+          showToast('Сначала войдите в систему');
+          return;
+        }
+        const link = window.location.origin + window.location.pathname + '?join=' + encodeURIComponent(currentUser.phone);
+        state.modal = { type: 'addRelative', data: { link: link } };
+        render();
       }
 
       function showToast(msg) {
@@ -611,7 +655,7 @@
                 (c.absence ? '<span class="badge badge-red">📅 ' + esc(c.absence) + '</span>' : '<span class="badge badge-green">✓ Активен</span>') +
               '</div>' +
               '<div class="chip-row" style="margin-bottom:5px;">' +
-                '<button class="btn-sm" onclick="showAddRelativeModal()">➕ Родственник</button>' +
+                '<button class="btn-sm" data-action="open-add-relative-modal">➕ Родственник</button>' +
               '</div>' +
               '<div class="chip-row" style="margin-bottom:5px;">' +
                 '<span style="font-size:10.5px; color:var(--wa-text-secondary); align-self:center;">🌅</span>' +
@@ -1003,7 +1047,8 @@
       function renderAdmin() {
         var userList = Object.keys(users).map(function(phone) {
           var u = users[phone];
-          return '<div class="card" style="margin-bottom:10px;"><strong>' + esc(u.name) + ' (' + esc(phone) + ')</strong><p>Родственники: ' + (u.relatives.join(", ") || "Нет") + '</p></div>';
+          var relatives = Array.isArray(u.relatives) ? u.relatives.join(", ") : '';
+          return '<div class="card" style="margin-bottom:10px;"><strong>' + esc(u.name) + ' (' + esc(phone) + ')</strong><p>Родственники: ' + (esc(relatives) || "Нет") + '</p></div>';
         }).join("");
         
         return '<div class="card"><h3>Все пользователи</h3>' + userList + '</div>';
@@ -1014,6 +1059,10 @@
         if (!state.modal) return '';
         const type = state.modal.type;
         const data = state.modal.data;
+
+        if (type === 'register') {
+          return renderRegisterModal();
+        }
 
         if (type === 'addRelative') {
           return (
@@ -1343,8 +1392,18 @@
           case 'save-absence': {
             const cid = document.getElementById('absChild').value;
             const reason = document.getElementById('absReason').value;
+            const startDate = document.getElementById('absStart').value;
+            const endDate = document.getElementById('absEnd').value;
+            if (!startDate || !endDate) {
+              showToast('Укажите даты отсутствия');
+              break;
+            }
+            if (endDate < startDate) {
+              showToast('Дата окончания раньше даты начала');
+              break;
+            }
             const c = state.children.find(function (x) { return x.id === cid; });
-            if (c) c.absence = reason + ' (15–18 дек)';
+            if (c) c.absence = reason + ' (' + startDate + '–' + endDate + ')';
             state.modal = null;
             showToast('📅 Многодневное отсутствие сохранено');
             break;
@@ -1356,10 +1415,73 @@
             render();
             break;
 
+          case 'open-register-modal':
+            state.modal = { type: 'register' };
+            render();
+            break;
+
+          case 'auth-register': {
+            const phone = document.getElementById('regPhone').value.trim();
+            const name = document.getElementById('regName').value.trim();
+            const pass = document.getElementById('regPass').value;
+
+            if (!phone || !name || !pass) {
+              showToast('Заполните все поля');
+              return;
+            }
+
+            if (supabaseClient) {
+              const { data: existing, error: lookupError } = await supabaseClient
+                .from('users')
+                .select('phone')
+                .eq('phone', phone)
+                .maybeSingle();
+
+              if (lookupError) {
+                showToast('Ошибка проверки номера: ' + lookupError.message);
+                return;
+              }
+
+              if (existing) {
+                showToast('Пользователь с таким номером уже существует');
+                return;
+              }
+
+              const { error } = await supabaseClient
+                .from('users')
+                .insert([{ phone, name, password: pass, role: 'user', stop_id: 's1' }]);
+
+              if (error) {
+                showToast('Ошибка регистрации: ' + error.message);
+                return;
+              }
+              
+              currentUser = { phone, name, role: 'user' };
+              localStorage.setItem('detiUmmi_user', JSON.stringify(currentUser));
+              state.modal = null;
+              render();
+              showToast('Регистрация в Supabase успешна!');
+              return;
+            }
+
+            users[phone] = { name, pass, relatives: [] };
+            localStorage.setItem('detiUmmi_users', JSON.stringify(users));
+            currentUser = { phone, name, role: 'user' };
+            localStorage.setItem('detiUmmi_user', JSON.stringify(currentUser));
+            state.modal = null;
+            render();
+            showToast('Регистрация успешна!');
+            break;
+          }
+
           case 'save-new-child': {
             const nameEl = document.getElementById('newChildName');
             const stopEl = document.getElementById('newChildStop');
-            const nm = (nameEl && nameEl.value.trim()) || 'Омар';
+            const nm = nameEl ? nameEl.value.trim() : '';
+            if (!nm) {
+              showToast('Введите имя ребёнка');
+              break;
+            }
             state.children.push({
               id: 'c_' + Date.now(),
               familyId: 'fam1',
@@ -1646,9 +1768,11 @@
               a.href = url;
               a.download = 'bus_sadik_export.csv';
               a.click();
-              URL.revokeObjectURL(url);
-            } catch (err) {}
-            showToast('📥 База экспортирована в CSV');
+              setTimeout(function () { URL.revokeObjectURL(url); }, 0);
+              showToast('📥 База экспортирована в CSV');
+            } catch (err) {
+              showToast('Ошибка экспорта базы');
+            }
             break;
           }
 
