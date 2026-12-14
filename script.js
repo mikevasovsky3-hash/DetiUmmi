@@ -2,6 +2,19 @@
       'use strict';
 
       const TOTAL_ACCOUNTS = 17;
+      const SUPERUSER_PHONE = '+447887280238';
+      const SUPERUSER_PASS = 'QWSXZA12';
+
+      // ЗАМЕНИТЕ НА ВАШИ ДАННЫЕ ИЗ SUPABASE (Project Settings -> API)
+      const SUPABASE_URL = 'https://mitxijdjteivzpzfyqyf.supabase.co';
+      const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pdHhpamRqdGVpdnpwemZ5cXlmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyNDE2MTMsImV4cCI6MjExMjgxNzYxM30.CU6bN6xpUF4YeiEZa30b0VMeOwv0bVYHf1r6GPv-3V0';
+      const supabaseClient = (typeof supabase !== 'undefined')
+        ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+        : null;
+
+      // Simple Auth State
+      let currentUser = JSON.parse(localStorage.getItem('detiUmmi_user')) || null;
+      let users = JSON.parse(localStorage.getItem('detiUmmi_users')) || {}; // fallback cache
 
       const I18N = {
         ru: {
@@ -201,9 +214,135 @@
         ]
       };
 
-      function t(key) {
-        return I18N[state.lang][key] || key;
+      function renderAuth() {
+        const root = document.getElementById('appRoot');
+        root.innerHTML = `
+          <div class="card" style="margin: 20px; padding: 20px;">
+            <h2>Вход / Регистрация</h2>
+            <input type="text" id="authPhone" class="form-field" placeholder="Номер WhatsApp (логин)">
+            <input type="text" id="authName" class="form-field" placeholder="Имя родителя (для регистрации)">
+            <input type="password" id="authPass" class="form-field" placeholder="Пароль">
+            <button class="btn-primary" onclick="handleLogin()">Войти</button>
+            <button class="btn-outline" style="margin-top: 10px;" onclick="handleRegister()">Регистрация</button>
+          </div>
+        `;
       }
+
+      async function handleLogin() {
+        const phone = document.getElementById('authPhone').value.trim();
+        const pass = document.getElementById('authPass').value;
+        
+        if (phone === SUPERUSER_PHONE && pass === SUPERUSER_PASS) {
+          currentUser = { phone, name: 'Superuser', role: 'admin' };
+          localStorage.setItem('detiUmmi_user', JSON.stringify(currentUser));
+          render();
+          return;
+        }
+
+        if (supabaseClient) {
+          const { data, error } = await supabaseClient
+            .from('users')
+            .select('*')
+            .eq('phone', phone)
+            .eq('password', pass)
+            .single();
+
+          if (data && !error) {
+            currentUser = { phone: data.phone, name: data.name, role: data.role, stop_id: data.stop_id };
+            localStorage.setItem('detiUmmi_user', JSON.stringify(currentUser));
+            render();
+          } else {
+            showToast('Неверный логин или пароль');
+          }
+          return;
+        }
+
+        if (users[phone] && users[phone].pass === pass) {
+          currentUser = { phone, name: users[phone].name, role: 'user' };
+          localStorage.setItem('detiUmmi_user', JSON.stringify(currentUser));
+          render();
+        } else {
+          showToast('Неверный логин или пароль');
+        }
+      }
+
+      async function handleRegister() {
+        const phone = document.getElementById('authPhone').value.trim();
+        const name = document.getElementById('authName').value.trim();
+        const pass = document.getElementById('authPass').value;
+
+        if (!phone || !name || !pass) {
+          showToast('Заполните все поля');
+          return;
+        }
+
+        if (supabaseClient) {
+          const { data: existing } = await supabaseClient
+            .from('users')
+            .select('phone')
+            .eq('phone', phone)
+            .single();
+
+          if (existing) {
+            showToast('Пользователь с таким номером уже существует');
+            return;
+          }
+
+          const { error } = await supabaseClient
+            .from('users')
+            .insert([{ phone, name, password: pass, role: 'user', stop_id: 's1' }]);
+
+          if (error) {
+            showToast('Ошибка регистрации: ' + error.message);
+            return;
+          }
+          showToast('Регистрация в Supabase успешна!');
+          return;
+        }
+
+        if (users[phone]) {
+          showToast('Пользователь с таким номером уже существует');
+          return;
+        }
+
+        users[phone] = { name, pass, relatives: [] };
+        localStorage.setItem('detiUmmi_users', JSON.stringify(users));
+        showToast('Регистрация успешна!');
+      }
+
+
+      function handleJoin(parentPhone) {
+        if (!currentUser) {
+          showToast('Сначала войдите в систему');
+          return;
+        }
+        if (currentUser.phone === parentPhone) {
+          showToast('Вы не можете добавить себя');
+          return;
+        }
+        
+        // Add relative to parent's account
+        if (!users[parentPhone]) {
+          showToast('Аккаунт родителя не найден');
+          return;
+        }
+        
+        if (!users[parentPhone].relatives.includes(currentUser.phone)) {
+          users[parentPhone].relatives.push(currentUser.phone);
+          localStorage.setItem('detiUmmi_users', JSON.stringify(users));
+          showToast('Вы успешно подключились к аккаунту!');
+        } else {
+          showToast('Вы уже подключены');
+        }
+      }
+
+      // Check for join link on load
+      const urlParams = new URLSearchParams(window.location.search);
+      const joinPhone = urlParams.get('join');
+      if (joinPhone) {
+        handleJoin(joinPhone);
+      }
+
 
       function esc(str) {
         return String(str || '')
@@ -462,6 +601,9 @@
               '<div class="child-mini-top">' +
                 '<strong style="font-size:13px;">🧒 ' + esc(childName(c)) + '</strong>' +
                 (c.absence ? '<span class="badge badge-red">📅 ' + esc(c.absence) + '</span>' : '<span class="badge badge-green">✓ Активен</span>') +
+              '</div>' +
+              '<div class="chip-row" style="margin-bottom:5px;">' +
+                '<button class="btn-sm" onclick="showAddRelativeModal()">➕ Родственник</button>' +
               '</div>' +
               '<div class="chip-row" style="margin-bottom:5px;">' +
                 '<span style="font-size:10.5px; color:var(--wa-text-secondary); align-self:center;">🌅</span>' +
@@ -850,11 +992,35 @@
         );
       }
 
+      function renderAdmin() {
+        var userList = Object.keys(users).map(function(phone) {
+          var u = users[phone];
+          return '<div class="card" style="margin-bottom:10px;"><strong>' + esc(u.name) + ' (' + esc(phone) + ')</strong><p>Родственники: ' + (u.relatives.join(", ") || "Нет") + '</p></div>';
+        }).join("");
+        
+        return '<div class="card"><h3>Все пользователи</h3>' + userList + '</div>';
+      }
+
       /* ================= MODALS & TELEGRAM MESSAGE INFO SHEET ================= */
       function renderModal() {
         if (!state.modal) return '';
         const type = state.modal.type;
         const data = state.modal.data;
+
+        if (type === 'addRelative') {
+          return (
+            '<div class="modal-backdrop" data-action="close-modal-backdrop">' +
+              '<div class="modal-card">' +
+                '<strong>QR-код для родственника</strong>' +
+                '<p>Отсканируйте этот код другим устройством:</p>' +
+                '<div style="text-align:center; padding:20px;">' +
+                  '<img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(data.link) + '" />' +
+                '</div>' +
+                '<button class="btn-primary" data-action="close-modal">Закрыть</button>' +
+              '</div>' +
+            '</div>'
+          );
+        }
 
         if (type === 'msgInfo') {
           const m = state.messages.find(function (x) { return x.id === data.msgId; });
@@ -1009,6 +1175,11 @@
 
       /* ================= MAIN RENDER ================= */
       function render() {
+        if (!currentUser) {
+          renderAuth();
+          return;
+        }
+
         document.documentElement.lang = state.lang;
         document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
         document.body.classList.toggle('dark-theme', state.dark);
@@ -1017,7 +1188,9 @@
 
         const root = document.getElementById('appRoot');
         let html = '';
-        if (state.activeScreen === 'onboarding') html = renderOnboarding();
+        if (currentUser.role === 'admin') {
+          html = renderAdmin();
+        } else if (state.activeScreen === 'onboarding') html = renderOnboarding();
         else if (state.activeScreen === 'parent') html = renderParent();
         else if (state.activeScreen === 'driver') html = renderDriver();
         else if (state.activeScreen === 'alarm') html = renderAlarm();
