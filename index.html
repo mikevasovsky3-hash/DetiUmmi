@@ -11,6 +11,26 @@
 body{font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--tx);padding-top:env(safe-area-inset-top)}
 #root{height:100%}
 #app{display:flex;flex-direction:column;height:100%}
+.q{border-left:3px solid var(--ac);background:#0001;padding:3px 8px;margin-bottom:4px;border-radius:4px;font-size:13px}
+.rx{clear:both;background:var(--cd);border-radius:12px;padding:0 6px;width:fit-content;font-size:13px;margin-top:2px;box-shadow:0 1px 2px #0003}
+.b img{max-width:100%;border-radius:8px;display:block}
+.b{cursor:pointer}
+#rpl{display:none;padding:6px 12px;background:var(--cd);border-left:4px solid var(--ac);font-size:13px}
+.rt{padding:14px 14px 6px}
+.rs{display:flex;gap:12px;position:relative;margin-top:10px}
+.rs::after{content:'';position:absolute;left:10px;top:26px;bottom:-10px;width:4px;background:#d93025;border-radius:2px}
+.rs:last-of-type::after{display:none}
+.rs.ok::after{background:#25d366}
+.dot{width:24px;height:24px;border-radius:50%;border:4px solid #d93025;background:var(--cd);flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;color:#fff;z-index:1}
+.rs.ok .dot{background:#25d366;border-color:#25d366}
+.rs.cur .dot{animation:pl 1.2s infinite}
+.nm{padding-bottom:16px;line-height:1.25;flex:1}
+.nm em{color:var(--ac);font-style:normal;font-weight:600}
+.nm small{display:block;color:var(--mu)}
+.nx{color:#d93025;font-weight:600;font-size:13px}
+.rs.cur::before{content:'🚌';position:absolute;left:-2px;top:-20px;font-size:20px;z-index:2;animation:bob 1.2s infinite}
+@keyframes bob{50%{transform:translateY(-3px)}}
+@keyframes pl{0%{box-shadow:0 0 0 0 #d9302580}100%{box-shadow:0 0 0 10px #d9302500}}
 #pin{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:500;width:auto;box-shadow:0 2px 6px #0006}
 header{background:var(--hd);color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center}
 header b{flex:1;font-size:17px}header small{opacity:.8}
@@ -61,7 +81,7 @@ const $=s=>document.querySelector(s);
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dg=p=>String(p||'').replace(/\D/g,'');
 const T={chat:'Чат',route:'Маршрут',people:'Люди',map:'Карта',dm:'Личные'};
-let sg,fitted=false,al=[],me,prof,drv,profiles={},msgs=[],votes={},bus={},tab='chat',peer=null,actx,rg,map,mk,pos,lastFix=0,gw,iv,wl;
+let reacts={},replyTo=null,lastTab,sg,fitted=false,al=[],me,prof,drv,profiles={},msgs=[],votes={},bus={},tab='chat',peer=null,actx,rg,map,mk,pos,lastFix=0,gw,iv,wl;
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',3500)}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -102,24 +122,25 @@ function out(){sb.auth.signOut().then(()=>location.reload())}
 /* ---------- данные ---------- */
 async function start(){
  $('#root').innerHTML=`<div id=app><header><b>🚌 Дети Уммы</b><small>${esc(prof.name)}${drv?' · водитель':''}</small><button onclick=out()>Выйти</button></header><nav id=nav></nav>
- <div id=list></div><div id=map><div id=note></div><button id=pin class=btn onclick=setPin()>📍 Моя остановка — это место</button></div><div id=chips></div><footer id=comp><input id=txt placeholder="Сообщение" onkeydown="if(event.key==='Enter')send()"><button onclick=send()>➤</button></footer></div>`;
+ <div id=list></div><div id=map><div id=note></div><button id=pin class=btn onclick=setPin()>📍 Моя остановка — это место</button></div><div id=rpl></div><div id=chips></div><footer id=comp><button onclick="$('#fi').click()">📷</button><button onclick=sendLoc()>📍</button><input type=file id=fi accept="image/*" hidden onchange=sendImg(this)><input id=txt placeholder="Сообщение" onkeydown="if(event.key==='Enter')send()"><button onclick=send()>➤</button></footer></div>`;
  await load();
  if(drv)sb.from('messages').delete().lt('created_at',new Date(Date.now()-7*864e5).toISOString());
  sb.channel('rt')
- .on('postgres_changes',{event:'*',schema:'public',table:'messages'},e=>{if(e.eventType==='INSERT')msgs.push(e.new);if(e.eventType==='DELETE')msgs=msgs.filter(m=>m.id!==e.old.id);draw()})
+ .on('postgres_changes',{event:'*',schema:'public',table:'messages'},e=>{if(e.eventType==='INSERT')msgs.push(e.new);if(e.eventType==='UPDATE')msgs=msgs.map(m=>m.id===e.new.id?e.new:m);if(e.eventType==='DELETE')msgs=msgs.filter(m=>m.id!==e.old.id);draw()})
  .on('postgres_changes',{event:'*',schema:'public',table:'votes'},e=>{const r=e.new;if(r){(votes[r.poll_id]??={})[r.user_id]=r.vote;draw()}})
  .on('postgres_changes',{event:'*',schema:'public',table:'bus'},e=>{bus=e.new;updBus()})
+ .on('postgres_changes',{event:'*',schema:'public',table:'reactions'},ev=>{if(ev.eventType==='DELETE'){const x=reacts[ev.old.message_id];if(x)delete x[ev.old.user_id]}else{const r=ev.new;(reacts[r.message_id]??={})[r.user_id]=r.emoji}draw()})
  .on('postgres_changes',{event:'INSERT',schema:'public',table:'alerts',filter:'user_id=eq.'+me.id},()=>ring())
  .subscribe();
  draw();
 }
 async function load(){
  const since=new Date(Date.now()-7*864e5).toISOString();
- const [a,b,c,d]=await Promise.all([sb.from('profiles').select('*'),sb.from('messages').select('*').gte('created_at',since).order('created_at'),sb.from('votes').select('*'),sb.from('bus').select('*').single()]);
+ const [a,b,c,d,e]=await Promise.all([sb.from('profiles').select('*'),sb.from('messages').select('*').gte('created_at',since).order('created_at'),sb.from('votes').select('*'),sb.from('bus').select('*').single(),sb.from('reactions').select('*')]);
  profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);
- msgs=b.data||[];votes={};(c.data||[]).forEach(r=>(votes[r.poll_id]??={})[r.user_id]=r.vote);bus=d.data||{};
+ msgs=b.data||[];votes={};(c.data||[]).forEach(r=>(votes[r.poll_id]??={})[r.user_id]=r.vote);bus=d.data||{};reacts={};(e.data||[]).forEach(r=>(reacts[r.message_id]??={})[r.user_id]=r.emoji);
 }
-async function post(kind,body,thread=null){const r=await sb.from('messages').insert({author:me.id,author_name:prof.name,kind,body,thread});if(r.error)toast(r.error.message)}
+async function post(kind,body,thread=null){const r=await sb.from('messages').insert({author:me.id,author_name:prof.name,kind,body,thread,reply_to:replyTo||null});replyTo=null;rpl();if(r.error)toast(r.error.message)}
 
 /* ---------- экран ---------- */
 function go(t){tab=t;peer=null;if(drv&&t!=='chat'&&t!=='map')Promise.all([sb.from('profiles').select('*'),sb.from('alerts').select('user_id')]).then(([a,b])=>{profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);al=b.data||[];draw()});draw()}
@@ -128,21 +149,22 @@ function draw(){
  $('#nav').innerHTML=tabs.map(t=>`<a class="${t===tab?'on':''}" onclick="go('${t}')">${t==='dm'&&!drv?'Водителю':T[t]}</a>`).join('');
  const isMap=tab==='map';$('#map').style.display=isMap?'block':'none';$('#list').style.display=isMap?'none':'block';
  const showC=tab==='chat';
- $('#comp').style.display=showC?'flex':'none';
+ $('#comp').style.display=showC?'flex':'none';if(!showC)$('#rpl').style.display='none';else if(replyTo)rpl();
  $('#chips').innerHTML=(tab==='chat'&&drv)?`<div class=chips>${['Выезжаю из садика','Опаздываю на 10 минут','Уважаемые родители, '].map(t=>`<span onclick="$('#txt').value='${t}';$('#txt').focus()">${t}</span>`).join('')}</div>`:'';
  if(isMap){initMap();return}
- const L=$('#list');
+ const L=$('#list'),near=L.scrollHeight-L.scrollTop-L.clientHeight<200;
  L.innerHTML=tab==='people'?peopleHtml():tab==='route'?routeHtml():(tab==='dm'&&drv&&!peer)?peersHtml():chatHtml();
- if(tab==='chat'||tab==='dm')L.scrollTop=L.scrollHeight;
+ if((tab==='chat'||tab==='dm')&&(near||tab!==lastTab))L.scrollTop=L.scrollHeight;lastTab=tab;
 }
 function chatHtml(){
  const th=tab==='chat'?null:(drv?peer:me.id);
  let h=(tab==='dm'&&drv)?'<div class=row onclick="peer=null;draw()">← Назад</div>':'';
  if(tab==='dm'&&!drv)h+='<div class=sys>Личный чат с водителем</div>';
- return h+msgs.filter(m=>(m.thread||null)===th).map(msgHtml).join('');
+ let d='';return h+msgs.filter(m=>(m.thread||null)===th).map(m=>{const k=new Date(m.created_at).toDateString(),s=k!==d?`<div class=sys style="background:var(--in);color:var(--mu)">${dayLbl(m.created_at)}</div>`:'';d=k;return s+msgHtml(m)}).join('');
 }
 function msgHtml(m){
  const mine=m.author===me.id,t=new Date(m.created_at).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});
+ if(m.kind==='route')return routeCard(m);
  if(m.kind==='arrived')return`<div class="sys ok">✅ ${esc(m.body)} <small>${t}</small></div>`;
  if(m.kind==='eta')return`<div class=sys>🚌 ${esc(m.body)} <small>${t}</small></div>`;
  if(m.kind==='poll'){
@@ -152,7 +174,12 @@ function msgHtml(m){
   return`<div class=card>🗓 <b>${esc(m.body)}</b><br>Ребёнок едет?<br><button class="${v[me.id]==='yes'?'on':''}" onclick="vote('${m.id}','yes')">👍 Едем</button><button class="${v[me.id]==='no'?'on':''}" onclick="vote('${m.id}','no')">❌ Не едем</button></div>`;
  }
  const who=(!mine&&(tab==='chat'||drv))?`<i>${esc(m.author_name)}</i>`:'';
- return`<div class="b ${mine?'me':''}">${who}${esc(m.body)}<s>${t}</s></div>`;
+ const rp=m.reply_to&&msgs.find(x=>x.id===m.reply_to),q=rp?`<div class=q><b>${esc(rp.author_name)}</b><br>${esc((rp.kind==='image'?'📷 Фото':rp.kind==='loc'?'📍 Геопозиция':rp.body)||'').slice(0,80)}</div>`:'';
+ const rx=Object.values(reacts[m.id]||{}),rh=rx.length?`<div class=rx>${[...new Set(rx)].join('')} ${rx.length>1?rx.length:''}</div>`:'';
+ let c=esc(m.body);
+ if(m.kind==='image')c=`<img src="${URL_}/storage/v1/object/public/chat/${esc(m.body)}" loading=lazy onclick="event.stopPropagation();window.open(this.src)">`;
+ if(m.kind==='loc'){const[la,lo]=String(m.body).split(',');c=`<a href="https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=17/${la}/${lo}" target=_blank onclick="event.stopPropagation()">📍 Геопозиция</a>`}
+ return`<div class="b ${mine?'me':''}" onclick="menu('${m.id}')">${who}${q}${c}<s>${t}</s>${rh}</div>`;
 }
 function peersHtml(){
  const ps=Object.values(profiles).filter(p=>p.role!=='driver');
@@ -177,6 +204,7 @@ function routeHtml(){
  let h=`<div class="warn" id=warn>⚠ Геопозиция не передаётся!</div>
  <button class="btn ${gw!=null?'red':''}" onclick="${gw!=null?'stopRoute()':'startRoute()'}">${gw!=null?'⏹ Завершить маршрут':'▶ Начать маршрут (геопозиция)'}</button>
  <button class=btn onclick="newPoll()">🗓 Отправить опрос на завтра</button>
+ <button class=btn onclick="buildRoute()">🧭 Отправить порядок остановок</button>
  <button class=btn onclick="invite()">🔗 Пригласить по QR / ссылке</button>
  <div class=sys>${poll?`👍 ${y} · ❌ ${n} · без ответа ${ps.length-y-n}`:'Опроса ещё не было'}</div>`;
  return h+ps.map(p=>{const s=v[p.id];return`<div class="row ${s==='yes'?'':'no'}"><b>${s==='yes'?'👍':s==='no'?'❌':'⏳'} ${esc(p.stop)}</b> · ${esc(p.child)}<br><small>${esc(p.name)}</small><br>
@@ -185,7 +213,7 @@ function routeHtml(){
 }
 function newPoll(){const d=new Date(Date.now()+864e5).toLocaleDateString('ru',{weekday:'long',day:'numeric',month:'long'});post('poll','Завтра, '+d)}
 function eta(id){const p=profiles[id],m=prompt('Через сколько минут буду?','10');if(m)post('eta',`${p.stop} · ${p.child||p.name} — буду через ${m} мин`)}
-function arrived(id){const p=profiles[id];post('arrived',`${p.stop} · ${p.child||p.name} — Прибыл`);if(pos&&p.lat==null){const u={lat:pos.latitude,lon:pos.longitude};sb.from('profiles').update(u).eq('id',id);Object.assign(p,u)}}
+function arrived(id){const p=profiles[id];markDone(p.stop);post('arrived',`${p.stop} · ${p.child||p.name} — Прибыл`);if(pos&&p.lat==null){const u={lat:pos.latitude,lon:pos.longitude};sb.from('profiles').update(u).eq('id',id);Object.assign(p,u)}}
 async function wake(id){
  const t0=new Date().toISOString();
  for(let i=0;i<3;i++){
@@ -255,6 +283,65 @@ async function editP(id){
 }
 async function pwP(id){const pw=prompt('Новый пароль (мин. 6 символов)');if(!pw)return;const r=await sb.rpc('admin_password',{p_id:id,p_pw:pw});toast(r.error?r.error.message:'Пароль изменён')}
 async function delP(id){const p=profiles[id];if(!confirm('Удалить '+p.name+' ('+p.stop+') и всю историю?'))return;const r=await sb.rpc('admin_delete',{p_id:id});if(r.error)return toast(r.error.message);delete profiles[id];draw()}
+function dayLbl(t){const d=new Date(t),s=x=>x.toDateString();return s(d)===s(new Date())?'Сегодня':s(d)===s(new Date(Date.now()-864e5))?'Вчера':d.toLocaleDateString('ru',{day:'numeric',month:'long'})}
+function menu(id){
+ const m=msgs.find(x=>x.id===id);if(!m)return;
+ const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#0007;z-index:90;display:flex;align-items:flex-end;justify-content:center';
+ o.onclick=e=>{if(e.target===o)o.remove()};
+ o.innerHTML=`<div class=card style="width:100%;max-width:420px;margin:0 0 12px;text-align:center"><div style="font-size:30px">${['👍','❤️','😂','😮','🙏'].map(e=>`<span onclick="react('${id}','${e}');this.closest('.card').parentNode.remove()" style="margin:0 7px">${e}</span>`).join('')}</div><button class=btn onclick="replyTo='${id}';this.closest('.card').parentNode.remove();rpl();$('#txt').focus()">↩ Ответить</button>${(m.author===me.id||drv)?`<button class="btn red" onclick="delM('${id}');this.closest('.card').parentNode.remove()">🗑 Удалить у всех</button>`:''}</div>`;
+ document.body.appendChild(o);
+}
+async function react(id,e){
+ if((reacts[id]||{})[me.id]===e){await sb.from('reactions').delete().eq('message_id',id).eq('user_id',me.id);delete reacts[id][me.id]}
+ else{const r=await sb.from('reactions').upsert({message_id:id,user_id:me.id,emoji:e});if(r.error)return toast(r.error.message);(reacts[id]??={})[me.id]=e}
+ draw();
+}
+async function delM(id){const r=await sb.from('messages').delete().eq('id',id);if(r.error)return toast(r.error.message);msgs=msgs.filter(m=>m.id!==id);draw()}
+function rpl(){const m=msgs.find(x=>x.id===replyTo),e=$('#rpl');e.style.display=m?'block':'none';e.innerHTML=m?`↩ <b>${esc(m.author_name)}</b>: ${esc(m.kind==='text'?m.body:'вложение').slice(0,60)} <span style="float:right" onclick="replyTo=null;rpl()">✕</span>`:''}
+async function sendImg(inp){
+ const f=inp.files[0];inp.value='';if(!f)return;toast('Отправка фото…');
+ try{
+  const bmp=await createImageBitmap(f),k=Math.min(1,1280/Math.max(bmp.width,bmp.height)),cv=document.createElement('canvas');
+  cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+  const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.8)),path=me.id+'/'+Date.now()+'.jpg';
+  const u=await sb.storage.from('chat').upload(path,blob,{contentType:'image/jpeg'});
+  if(u.error)return toast(u.error.message);post('image',path);
+ }catch(e){toast('Не удалось отправить фото')}
+}
+function sendLoc(){navigator.geolocation.getCurrentPosition(p=>post('loc',p.coords.latitude.toFixed(6)+','+p.coords.longitude.toFixed(6)),()=>toast('Нет доступа к геопозиции'),{enableHighAccuracy:true})}
+function routeCard(m){
+ let st;try{st=JSON.parse(m.body)}catch(e){return''}
+ const nx=st.findIndex(s=>!s.d),mine=(prof.stop||'').trim().toLowerCase();
+ return`<div class="card rt"><b>🚌 Маршрут</b> <small style="color:var(--mu)">пройдено ${st.filter(s=>s.d).length} из ${st.length}</small>`+st.map((s,i)=>{
+  const ok=!!s.d,you=!drv&&s.n.trim().toLowerCase()===mine;
+  return`<div class="rs ${ok?'ok':'no'} ${i===nx?'cur':''}" ${drv?`onclick="togStop('${m.id}',${i})"`:''}><div class=dot>${ok?'✓':''}</div><div class=nm>${esc(s.n)}${you?' <em>— ваша</em>':''}${i===nx?'<div class=nx>Следующая остановка</div>':''}${ok?`<small>${new Date(s.d).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})}</small>`:''}</div></div>`}).join('')+(nx<0?'<div class="sys ok" style="margin:6px 0">🏁 Все остановки пройдены</div>':'')+'</div>';
+}
+async function togStop(id,i){
+ const m=msgs.find(x=>x.id===id);if(!m)return;
+ const st=JSON.parse(m.body);st[i].d=st[i].d?0:Date.now();m.body=JSON.stringify(st);draw();
+ const r=await sb.from('messages').update({body:m.body}).eq('id',id);if(r.error)toast(r.error.message);
+}
+function markDone(n){
+ const m=[...msgs].reverse().find(x=>x.kind==='route');if(!m)return;
+ let st;try{st=JSON.parse(m.body)}catch(e){return}
+ const i=st.findIndex(s=>!s.d&&s.n.trim().toLowerCase()===String(n||'').trim().toLowerCase());if(i>=0)togStop(m.id,i);
+}
+let rb=[];
+function buildRoute(){
+ const poll=[...msgs].reverse().find(m=>m.kind==='poll'),v=poll?votes[poll.id]||{}:null;
+ const ps=Object.values(profiles).filter(p=>p.role!=='driver'&&p.stop),names=[...new Set(ps.map(p=>p.stop.trim()))];
+ if(!names.length)return toast('Остановок пока нет');
+ const prev=[...msgs].reverse().find(m=>m.kind==='route');let order=[];
+ try{order=JSON.parse(prev.body).map(s=>s.n)}catch(e){}
+ names.sort((a,b)=>{const x=order.indexOf(a),y=order.indexOf(b);return(x<0?999:x)-(y<0?999:y)||a.localeCompare(b,'ru')});
+ rb=names.map(n=>({n,on:!v||ps.some(p=>p.stop.trim()===n&&v[p.id]==='yes')}));rbDraw();
+}
+function rbDraw(){
+ let o=$('#rbm');if(!o){o=document.createElement('div');o.id='rbm';o.style.cssText='position:fixed;inset:0;background:#000b;z-index:90;display:flex;align-items:center;justify-content:center;padding:12px';document.body.appendChild(o)}
+ o.innerHTML=`<div class=card style="width:100%;max-width:420px;max-height:92%;overflow:auto"><b>Порядок остановок</b><br><small>Отметьте, куда едем, и расставьте по порядку</small>`+rb.map((s,i)=>`<div style="display:flex;align-items:center;gap:8px;margin:8px 0"><input type=checkbox ${s.on?'checked':''} onchange="rb[${i}].on=this.checked;rbDraw()"><span style="flex:1;${s.on?'':'opacity:.4'}">${esc(s.n)}</span><button style="margin:0" onclick="rbMove(${i},-1)">▲</button><button style="margin:0" onclick="rbMove(${i},1)">▼</button></div>`).join('')+`<button class=btn onclick="rbSend()">Отправить в чат</button><button class="btn red" onclick="$('#rbm').remove()">Отмена</button></div>`;
+}
+function rbMove(i,d){const j=i+d;if(j<0||j>=rb.length)return;[rb[i],rb[j]]=[rb[j],rb[i]];rbDraw()}
+async function rbSend(){const st=rb.filter(s=>s.on).map(s=>({n:s.n,d:0}));if(!st.length)return toast('Выберите остановки');$('#rbm').remove();await post('route',JSON.stringify(st))}
 /* ---------- карта ---------- */
 function initMap(){
  if(!map){map=L.map('map').setView([37.0,35.32],13);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
