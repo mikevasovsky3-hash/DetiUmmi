@@ -18,7 +18,7 @@
 
       const I18N = {
         ru: {
-          appName: 'Бас-Садик',
+          appName: 'Дети Уммы',
           tabStart: '1. Старт и права',
           tabParent: '2. Родитель',
           tabDriver: '3. Водитель',
@@ -222,8 +222,8 @@
             <input type="text" id="authPhone" class="form-field" placeholder="Номер WhatsApp (логин)">
             <input type="text" id="authName" class="form-field" placeholder="Имя родителя (для регистрации)">
             <input type="password" id="authPass" class="form-field" placeholder="Пароль">
-            <button class="btn-primary" onclick="handleLogin()">Войти</button>
-            <button class="btn-outline" style="margin-top: 10px;" onclick="handleRegister()">Регистрация</button>
+            <button class="btn-primary" onclick="window.handleLogin()">Войти</button>
+            <button class="btn-outline" style="margin-top: 10px;" onclick="window.handleRegister()">Регистрация</button>
           </div>
         `;
       }
@@ -335,6 +335,9 @@
           showToast('Вы уже подключены');
         }
       }
+
+      window.handleLogin = handleLogin;
+      window.handleRegister = handleRegister;
 
       // Check for join link on load
       const urlParams = new URLSearchParams(window.location.search);
