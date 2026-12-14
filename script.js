@@ -222,8 +222,8 @@
             <input type="text" id="authPhone" class="form-field" placeholder="Номер WhatsApp (логин)">
             <input type="text" id="authName" class="form-field" placeholder="Имя родителя (для регистрации)">
             <input type="password" id="authPass" class="form-field" placeholder="Пароль">
-            <button class="btn-primary" onclick="window.handleLogin()">Войти</button>
-            <button class="btn-outline" style="margin-top: 10px;" onclick="window.handleRegister()">Регистрация</button>
+            <button class="btn-primary" data-action="auth-login" type="button">Войти</button>
+            <button class="btn-outline" style="margin-top: 10px;" data-action="auth-register" type="button">Регистрация</button>
           </div>
         `;
       }
@@ -245,7 +245,7 @@
             .select('*')
             .eq('phone', phone)
             .eq('password', pass)
-            .single();
+            .maybeSingle();
 
           if (data && !error) {
             currentUser = { phone: data.phone, name: data.name, role: data.role, stop_id: data.stop_id };
@@ -277,11 +277,16 @@
         }
 
         if (supabaseClient) {
-          const { data: existing } = await supabaseClient
+          const { data: existing, error: lookupError } = await supabaseClient
             .from('users')
             .select('phone')
             .eq('phone', phone)
-            .single();
+            .maybeSingle();
+
+          if (lookupError) {
+            showToast('Ошибка проверки номера: ' + lookupError.message);
+            return;
+          }
 
           if (existing) {
             showToast('Пользователь с таким номером уже существует');
@@ -1218,6 +1223,14 @@
         if (action === 'close-modal-backdrop' && e.target !== el) return;
 
         switch (action) {
+          case 'auth-login':
+            handleLogin();
+            break;
+
+          case 'auth-register':
+            handleRegister();
+            break;
+
           case 'screen':
             state.activeScreen = val;
             state.modal = null;
