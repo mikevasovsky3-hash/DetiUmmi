@@ -124,10 +124,10 @@ async function post(kind,body,thread=null){const r=await sb.from('messages').ins
 /* ---------- экран ---------- */
 function go(t){tab=t;peer=null;if(drv&&t!=='chat'&&t!=='map')Promise.all([sb.from('profiles').select('*'),sb.from('alerts').select('user_id')]).then(([a,b])=>{profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);al=b.data||[];draw()});draw()}
 function draw(){
- const tabs=drv?['chat','route','people','map','dm']:['chat','map','dm'];
+ const tabs=drv?['chat','route','people','map']:['chat','map'];
  $('#nav').innerHTML=tabs.map(t=>`<a class="${t===tab?'on':''}" onclick="go('${t}')">${t==='dm'&&!drv?'Водителю':T[t]}</a>`).join('');
  const isMap=tab==='map';$('#map').style.display=isMap?'block':'none';$('#list').style.display=isMap?'none':'block';
- const showC=(tab==='chat'&&drv)||(tab==='dm'&&(peer||!drv));
+ const showC=tab==='chat';
  $('#comp').style.display=showC?'flex':'none';
  $('#chips').innerHTML=(tab==='chat'&&drv)?`<div class=chips>${['Выезжаю из садика','Опаздываю на 10 минут','Уважаемые родители, '].map(t=>`<span onclick="$('#txt').value='${t}';$('#txt').focus()">${t}</span>`).join('')}</div>`:'';
  if(isMap){initMap();return}
@@ -166,7 +166,7 @@ async function vote(pid,v){
 }
 async function send(){
  const t=$('#txt').value.trim();if(!t)return;$('#txt').value='';
- await post('text',t,tab==='chat'?null:(drv?peer:me.id));
+ await post('text',t);
 }
 
 /* ---------- водитель: маршрут ---------- */
