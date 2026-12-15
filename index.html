@@ -85,8 +85,8 @@ const sb=supabase.createClient(URL_,KEY_);
 const $=s=>document.querySelector(s);
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dg=p=>String(p||'').replace(/\D/g,'');
-const T={chat:'Чат',route:'Маршрут',people:'Люди',map:'Карта',dm:'Личные'};
-let reacts={},replyTo=null,lastTab,sg,fitted=false,al=[],me,prof,drv,profiles={},msgs=[],votes={},bus={},tab='chat',peer=null,actx,rg,map,mk,pos,lastFix=0,gw,iv,wl;
+const T={chat:'Чат',route:'Маршрут',people:'Люди',admin:'Админ',map:'Карта',dm:'Личные'};
+let adm,stf,cfg={chat_locked:false},invs=[],logs=[],reacts={},replyTo=null,lastTab,sg,fitted=false,al=[],me,prof,drv,profiles={},msgs=[],votes={},bus={},tab='chat',peer=null,actx,rg,map,mk,pos,lastFix=0,gw,iv,wl;
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',3500)}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -117,14 +117,17 @@ async function init(){
  if(data)localStorage.setItem('prof',JSON.stringify(data));
  else if(error&&error.code!=='PGRST116'){try{data=JSON.parse(localStorage.getItem('prof')||'null')}catch(x){}}
  if(!data){await sb.auth.signOut();return authView()}
- prof=data;drv=prof.role==='driver';
+ if(data.blocked){await sb.auth.signOut();authView();return toast('Доступ закрыт администратором')}
+ prof=data;flags();
+ if(localStorage.getItem('perm')==='1'){unlockAudio();return start()}
  $('#root').innerHTML=`<div class="auth"><h1>Разрешения</h1><p>Чтобы не пропустить автобус, разрешите уведомления и звук.${drv?' Для маршрута понадобится доступ к геопозиции.':''}</p><button class=btn onclick="allow()">Разрешить и продолжить</button></div>`;
 }
-async function allow(){
+async function allow(){localStorage.setItem('perm','1');
  try{await Notification.requestPermission()}catch(e){}
  try{actx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}
  start();
 }
+function unlockAudio(){const f=()=>{try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}};document.addEventListener('pointerdown',f,{once:true});document.addEventListener('keydown',f,{once:true})}
 function out(){localStorage.removeItem('cache');localStorage.removeItem('prof');localStorage.removeItem('outbox');sb.auth.signOut().then(()=>location.reload())}
 
 /* ---------- данные ---------- */
@@ -138,16 +141,18 @@ async function start(){
  .on('postgres_changes',{event:'*',schema:'public',table:'votes'},e=>{const r=e.new;if(r){(votes[r.poll_id]??={})[r.user_id]=r.vote;draw()}})
  .on('postgres_changes',{event:'*',schema:'public',table:'bus'},e=>{bus=e.new;updBus()})
  .on('postgres_changes',{event:'*',schema:'public',table:'reactions'},ev=>{if(ev.eventType==='DELETE'){const x=reacts[ev.old.message_id];if(x)delete x[ev.old.user_id]}else{const r=ev.new;(reacts[r.message_id]??={})[r.user_id]=r.emoji}draw()})
+ .on('postgres_changes',{event:'*',schema:'public',table:'app_settings'},ev=>{cfg=ev.new;draw()})
+ .on('postgres_changes',{event:'UPDATE',schema:'public',table:'profiles'},ev=>{if(ev.new.id===me.id){prof=ev.new;flags();if(prof.blocked)return out();draw()}})
  .on('postgres_changes',{event:'INSERT',schema:'public',table:'alerts',filter:'user_id=eq.'+me.id},()=>ring())
  .subscribe(s=>{if(s==='SUBSCRIBED')sync()});
  draw();
 }
 async function load(){
  const since=new Date(Date.now()-7*864e5).toISOString();
- const [a,b,c,d,e]=await Promise.all([sb.from('profiles').select('*'),sb.from('messages').select('*').gte('created_at',since).order('created_at'),sb.from('votes').select('*'),sb.from('bus').select('*').single(),sb.from('reactions').select('*')]);
+ const [a,b,c,d,e,f]=await Promise.all([sb.from('profiles').select('*'),sb.from('messages').select('*').gte('created_at',since).order('created_at'),sb.from('votes').select('*'),sb.from('bus').select('*').single(),sb.from('reactions').select('*'),sb.from('app_settings').select('*').single()]);
  if(b.error&&msgs.length)return;
  profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);
- msgs=b.data||[];votes={};(c.data||[]).forEach(r=>(votes[r.poll_id]??={})[r.user_id]=r.vote);bus=d.data||{};reacts={};(e.data||[]).forEach(r=>(reacts[r.message_id]??={})[r.user_id]=r.emoji);
+ msgs=b.data||[];votes={};(c.data||[]).forEach(r=>(votes[r.poll_id]??={})[r.user_id]=r.vote);bus=d.data||{};reacts={};(e.data||[]).forEach(r=>(reacts[r.message_id]??={})[r.user_id]=r.emoji);cfg=f.data||cfg;
  try{if(b.error){const k=JSON.parse(localStorage.getItem('cache')||'null');if(k)({profiles,msgs,votes,bus,reacts}=k)}else localStorage.setItem('cache',JSON.stringify({profiles,msgs,votes,bus,reacts}))}catch(x){}
 }
 let outbox=[];try{outbox=JSON.parse(localStorage.getItem('outbox')||'[]')}catch(e){}
@@ -160,24 +165,24 @@ async function post(kind,body,thread=null){
 }
 
 /* ---------- экран ---------- */
-function go(t){tab=t;peer=null;if(drv&&t!=='chat'&&t!=='map')Promise.all([sb.from('profiles').select('*'),sb.from('alerts').select('user_id')]).then(([a,b])=>{profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);al=b.data||[];draw()});draw()}
+function go(t){tab=t;peer=null;if(t==='admin')loadAdmin();if(adm&&t!=='chat'&&t!=='map')Promise.all([sb.from('profiles').select('*'),sb.from('alerts').select('user_id')]).then(([a,b])=>{profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);al=b.data||[];draw()});draw()}
 function draw(){
- const tabs=drv?['chat','route','people','map']:['chat','map'];
+ const tabs=drv?['chat','route','people','admin','map']:adm?['chat','people','admin','map']:stf?['chat','admin','map']:['chat','map'];
  $('#nav').innerHTML=tabs.map(t=>`<a class="${t===tab?'on':''}" onclick="go('${t}')">${t==='dm'&&!drv?'Водителю':T[t]}</a>`).join('');
  const isMap=tab==='map';$('#map').style.display=isMap?'block':'none';$('#list').style.display=isMap?'none':'block';
- const showC=tab==='chat';
+ const ro=prof.muted||(!stf&&cfg.chat_locked),showC=tab==='chat'&&!ro;
  $('#comp').style.display=showC?'flex':'none';if(!showC)$('#rpl').style.display='none';else if(replyTo)rpl();
  $('#chips').innerHTML=(tab==='chat'&&drv)?`<div class=chips>${['Выезжаю из садика','Опаздываю на 10 минут','Уважаемые родители, '].map(t=>`<span onclick="$('#txt').value='${t}';$('#txt').focus()">${t}</span>`).join('')}</div>`:'';
  if(isMap){initMap();return}
  const L=$('#list'),near=L.scrollHeight-L.scrollTop-L.clientHeight<200;
- L.innerHTML=tab==='people'?peopleHtml():tab==='route'?routeHtml():(tab==='dm'&&drv&&!peer)?peersHtml():chatHtml();
+ L.innerHTML=tab==='admin'?adminHtml():tab==='people'?peopleHtml():tab==='route'?routeHtml():(tab==='dm'&&drv&&!peer)?peersHtml():chatHtml();
  if((tab==='chat'||tab==='dm')&&(near||tab!==lastTab))L.scrollTop=L.scrollHeight;lastTab=tab;
 }
 function chatHtml(){
  const th=tab==='chat'?null:(drv?peer:me.id);
  let h=(tab==='dm'&&drv)?'<div class=row onclick="peer=null;draw()">← Назад</div>':'';
  if(tab==='dm'&&!drv)h+='<div class=sys>Личный чат с водителем</div>';
- let d='';return h+[...msgs,...outbox.filter(o=>!msgs.some(m=>m.id===o.id)).map(o=>({...o,pending:1}))].filter(m=>(m.thread||null)===th).map(m=>{const k=new Date(m.created_at).toDateString(),s=k!==d?`<div class=sys style="background:var(--in);color:var(--mu)">${dayLbl(m.created_at)}</div>`:'';d=k;return s+msgHtml(m)}).join('');
+ let d='';return pinHtml()+h+[...msgs,...outbox.filter(o=>!msgs.some(m=>m.id===o.id)).map(o=>({...o,pending:1}))].filter(m=>(m.thread||null)===th).map(m=>{const k=new Date(m.created_at).toDateString(),s=k!==d?`<div class=sys style="background:var(--in);color:var(--mu)">${dayLbl(m.created_at)}</div>`:'';d=k;return s+msgHtml(m)}).join('')+(tab==='chat'&&(prof.muted||(!stf&&cfg.chat_locked))?'<div class=sys>'+(prof.muted?'Вам запрещено писать в чат':'Чат закрыт администратором')+'</div>':'');
 }
 function msgHtml(m){
  const mine=m.author===me.id,t=new Date(m.created_at).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});
@@ -287,8 +292,8 @@ function peopleHtml(){
  if(!ps.length)return'<div class=sys>Пока никого нет. Создайте приглашение во вкладке «Маршрут».</div>';
  return`<div class=sys>Статистика за 7 дней · опросов: ${polls.length}</div>`+ps.map(p=>{
   const v=polls.map(m=>(votes[m.id]||{})[p.id]),y=v.filter(x=>x==='yes').length,n=v.filter(x=>x==='no').length,w=al.filter(a=>a.user_id===p.id).length;
-  return`<div class=row><b>${p.role==='educator'?'👩‍🏫':'👨‍👩‍👧'} ${esc(p.stop)}</b> · ${esc(p.child||'—')}<br><small>${esc(p.name)} · +${esc(p.phone)}</small><br><small>👍 ${y} · ❌ ${n} · без ответа ${polls.length-y-n} · будили всего: ${w}</small><br>
-  <button onclick="editP('${p.id}')">✏️ Изменить</button><button onclick="pwP('${p.id}')">🔑 Пароль</button><button onclick="delP('${p.id}')">🗑 Удалить</button><br><a href="tel:+${dg(p.phone)}">📞 Позвонить</a><a href="https://wa.me/${dg(p.phone)}" target=_blank>💬 WhatsApp</a></div>`}).join('');
+  return`<div class=row><b>${{educator:'👩‍🏫',moderator:'🛡',admin:'⚙️'}[p.role]||'👨‍👩‍👧'} ${esc(p.stop||p.name)}</b> <small>${{parent:'родитель',educator:'воспитатель',moderator:'модератор',admin:'администратор'}[p.role]}${p.muted?' · 🔇 заглушён':''}${p.blocked?' · ⛔ заблокирован':''}</small> · ${esc(p.child||'—')}<br><small>${esc(p.name)} · +${esc(p.phone)}</small><br><small>👍 ${y} · ❌ ${n} · без ответа ${polls.length-y-n} · будили всего: ${w}</small><br>
+  <button onclick="editP('${p.id}')">✏️ Изменить</button><button onclick="pwP('${p.id}')">🔑 Пароль</button><button onclick="delP('${p.id}')">🗑 Удалить</button><button onclick="mute('${p.id}',${!p.muted}).then(refreshPeople)">${p.muted?'🔊 Снять заглушку':'🔇 Заглушить'}</button><button onclick="blockU('${p.id}',${!p.blocked}).then(refreshPeople)">${p.blocked?'✅ Разблокировать':'⛔ Заблокировать'}</button>${drv?`<button onclick="roleP('${p.id}')">👑 Роль</button>`:''}<br><a href="tel:+${dg(p.phone)}">📞 Позвонить</a><a href="https://wa.me/${dg(p.phone)}" target=_blank>💬 WhatsApp</a></div>`}).join('');
 }
 async function editP(id){
  const p=profiles[id],name=prompt('Имя',p.name);if(name===null)return;
@@ -314,7 +319,7 @@ function menu(id){
   +b('↩ Ответить',`replyTo='${id}';rpl();$('#txt').focus()`)
   +(mine&&m.kind==='text'?b('✏️ Изменить',`editM('${id}')`):'')
   +b('ℹ️ Информация',`info('${id}')`)
-  +((mine||drv)?b('🗑 Удалить у всех',`delM('${id}')`,'red'):'')+'</div>';
+  +(stf?b(m.pinned?'📌 Открепить':'📌 Закрепить',`pin('${id}',${!m.pinned})`):'')+((mine||stf)?b('🗑 Удалить у всех',`delM('${id}')`,'red'):'')+(stf&&!mine?b('🔇 Заглушить автора',`mute('${m.author}',true)`)+b('🔊 Снять заглушку',`mute('${m.author}',false)`):'')+(adm&&!mine?b('⛔ Заблокировать автора',`blockU('${m.author}',true)`,'red'):'')+'</div>';
  document.body.appendChild(o);
 }
 async function editM(id){
@@ -381,6 +386,36 @@ function rbDraw(){
 }
 function rbMove(i,d){const j=i+d;if(j<0||j>=rb.length)return;[rb[i],rb[j]]=[rb[j],rb[i]];rbDraw()}
 async function rbSend(){const st=rb.filter(s=>s.on).map(s=>({n:s.n,d:0}));if(!st.length)return toast('Выберите остановки');$('#rbm').remove();await post('route',JSON.stringify(st))}
+function flags(){drv=prof.role==='driver';adm=drv||prof.role==='admin';stf=adm||prof.role==='moderator'}
+async function rpc(n,a,ok){const r=await sb.rpc(n,a);if(r.error)toast(r.error.message);else if(ok)toast(ok);return r}
+const pin=(id,v)=>rpc('admin_pin',{p_id:id,p_pin:v},v?'Закреплено':'Откреплено');
+const mute=(id,v)=>rpc('admin_mute',{p_id:id,p_muted:v},v?'Заглушен':'Заглушка снята');
+const blockU=(id,v)=>rpc('admin_block',{p_id:id,p_blocked:v},v?'Заблокирован':'Разблокирован');
+async function refreshPeople(){const a=await sb.from('profiles').select('*');profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);draw()}
+async function roleP(id){
+ const m={1:'parent',2:'educator',3:'moderator',4:'admin'},v=prompt('Новая роль:\n1 — родитель\n2 — воспитатель\n3 — модератор\n4 — администратор');
+ if(!m[v])return;const r=await rpc('admin_set_role',{p_id:id,p_role:m[v]},'Роль изменена');if(!r.error)refreshPeople();
+}
+async function clearChat(d){
+ if(!confirm(d?'Удалить сообщения старше '+d+' дней?':'Удалить ВСЕ сообщения чата?'))return;
+ const r=await rpc('admin_clear_chat',{p_days:d});
+ if(!r.error){toast('Удалено: '+r.data);msgs=d?msgs.filter(m=>new Date(m.created_at)>Date.now()-d*864e5):[];loadAdmin()}
+}
+async function loadAdmin(){
+ const [a,b,c]=await Promise.all([sb.from('audit').select('*').order('at',{ascending:false}).limit(30),sb.from('invites').select('*').is('used_at',null).gt('expires_at',new Date().toISOString()),sb.from('app_settings').select('*').single()]);
+ logs=a.data||[];invs=b.data||[];cfg=c.data||cfg;draw();
+}
+function pinHtml(){const p=msgs.find(m=>m.pinned);return p?`<div class=sys style="background:var(--cd);color:var(--tx);text-align:left;width:auto;max-width:100%;position:sticky;top:0;z-index:5">📌 ${esc(p.kind==='text'?p.body:'вложение')}</div>`:''}
+function adminHtml(){
+ const pm=msgs.find(m=>m.pinned);
+ const inv=invs.map(i=>`<div class=row><b>${esc(i.stop)}</b> · ${i.role==='educator'?'воспитатель':'родитель'}<br><small>до ${new Date(i.expires_at).toLocaleString('ru')}</small><br><a href="${APP_URL}?i=${i.code}" target=_blank>🔗 Ссылка</a><button onclick="sb.from('invites').delete().eq('code','${i.code}').then(loadAdmin)">Отозвать</button></div>`).join('');
+ return`<div class=sys>Сообщений за 7 дней: ${msgs.length}${adm?' · людей: '+Object.values(profiles).filter(p=>p.role!=='driver').length:''}</div>`
+ +`<div class=row><b>Чат</b>${cfg.chat_locked?' <small>(закрыт для всех, кроме администрации)</small>':''}<br>`
+ +(adm?`<button onclick="rpc('admin_lock_chat',{p_locked:${!cfg.chat_locked}},'Готово').then(loadAdmin)">${cfg.chat_locked?'🔓 Открыть чат':'🔒 Закрыть чат'}</button><button onclick="clearChat(7)">🧹 Старше 7 дней</button><button onclick="clearChat(0)">🗑 Очистить весь чат</button>`:'<small>Долгое нажатие на сообщение: закрепить, удалить, заглушить автора.</small>')
+ +(pm?`<br><small>📌 ${esc(pm.kind==='text'?pm.body:'вложение').slice(0,50)}</small> <button onclick="pin('${pm.id}',false)">Открепить</button>`:'')+'</div>'
+ +(drv?`<div class=row><b>Активные приглашения</b>${inv||'<br><small>нет</small>'}</div>`:'')
+ +(adm?`<div class=row><b>Журнал действий</b>${logs.map(l=>`<br><small>${new Date(l.at).toLocaleString('ru',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})} · ${esc(l.actor_name)}: ${esc(l.action)} ${esc(l.target)}</small>`).join('')||'<br><small>пусто</small>'}</div>`:'');
+}
 /* ---------- карта ---------- */
 function initMap(){
  if(!map){map=L.map('map').setView([37.0,35.32],13);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap',crossOrigin:true}).addTo(map);
