@@ -2,6 +2,7 @@
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#008069">
+<link rel="manifest" href="manifest.json">
 <title>Дети Уммы</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
@@ -31,6 +32,10 @@ body{font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--tx);pad
 .rs.cur::before{content:'🚌';position:absolute;left:-2px;top:-20px;font-size:20px;z-index:2;animation:bob 1.2s infinite}
 @keyframes bob{50%{transform:translateY(-3px)}}
 @keyframes pl{0%{box-shadow:0 0 0 0 #d9302580}100%{box-shadow:0 0 0 10px #d9302500}}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea{-webkit-user-select:text;user-select:text}
+img{-webkit-user-drag:none}
+#net{display:none;position:fixed;top:0;left:0;right:0;background:#d93025;color:#fff;text-align:center;padding:calc(6px + env(safe-area-inset-top)) 6px 6px;z-index:100;font-weight:600}
 #pin{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:500;width:auto;box-shadow:0 2px 6px #0006}
 header{background:var(--hd);color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center}
 header b{flex:1;font-size:17px}header small{opacity:.8}
@@ -68,7 +73,7 @@ footer button{border:0;background:var(--ac);color:#fff;border-radius:50%;width:4
 #note{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:500;background:var(--cd);padding:6px 14px;border-radius:14px;box-shadow:0 1px 4px #0005}
 .warn{background:#d93025;color:#fff;padding:8px;border-radius:8px;margin:6px 0;display:none}
 </style></head><body>
-<div id="root"></div><div id="alarm">🚌<br>Водитель ждёт!<br><button onclick="ack()">Я выхожу</button></div><div id="toast"></div>
+<div id="root"></div><div id="alarm">🚌<br>Водитель ждёт!<br><button onclick="ack()">Я выхожу</button></div><div id="net">⚠ Пропал интернет</div><div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -104,10 +109,13 @@ async function doAuth(reg){
  init();
 }
 async function init(){
- const {data:{session}}=await sb.auth.getSession();
+ let {data:{session}}=await sb.auth.getSession();
+ if(!session&&!navigator.onLine){try{const s=JSON.parse(localStorage.getItem('sb-mitxijdjteivzpzfyqyf-auth-token')||'null');if(s&&s.user)session=s}catch(x){}}
  if(!session)return authView();
  me=session.user;
- const {data}=await sb.from('profiles').select('*').eq('id',me.id).single();
+ let {data,error}=await sb.from('profiles').select('*').eq('id',me.id).single();
+ if(data)localStorage.setItem('prof',JSON.stringify(data));
+ else if(error&&error.code!=='PGRST116'){try{data=JSON.parse(localStorage.getItem('prof')||'null')}catch(x){}}
  if(!data){await sb.auth.signOut();return authView()}
  prof=data;drv=prof.role==='driver';
  $('#root').innerHTML=`<div class="auth"><h1>Разрешения</h1><p>Чтобы не пропустить автобус, разрешите уведомления и звук.${drv?' Для маршрута понадобится доступ к геопозиции.':''}</p><button class=btn onclick="allow()">Разрешить и продолжить</button></div>`;
@@ -117,7 +125,7 @@ async function allow(){
  try{actx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}
  start();
 }
-function out(){sb.auth.signOut().then(()=>location.reload())}
+function out(){localStorage.removeItem('cache');localStorage.removeItem('prof');sb.auth.signOut().then(()=>location.reload())}
 
 /* ---------- данные ---------- */
 async function start(){
@@ -139,8 +147,12 @@ async function load(){
  const [a,b,c,d,e]=await Promise.all([sb.from('profiles').select('*'),sb.from('messages').select('*').gte('created_at',since).order('created_at'),sb.from('votes').select('*'),sb.from('bus').select('*').single(),sb.from('reactions').select('*')]);
  profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);
  msgs=b.data||[];votes={};(c.data||[]).forEach(r=>(votes[r.poll_id]??={})[r.user_id]=r.vote);bus=d.data||{};reacts={};(e.data||[]).forEach(r=>(reacts[r.message_id]??={})[r.user_id]=r.emoji);
+ try{if(b.error){const k=JSON.parse(localStorage.getItem('cache')||'null');if(k)({profiles,msgs,votes,bus,reacts}=k)}else localStorage.setItem('cache',JSON.stringify({profiles,msgs,votes,bus,reacts}))}catch(x){}
 }
-async function post(kind,body,thread=null){const r=await sb.from('messages').insert({author:me.id,author_name:prof.name,kind,body,thread,reply_to:replyTo||null});replyTo=null;rpl();if(r.error)toast(r.error.message)}
+async function post(kind,body,thread=null){
+ const row={id:crypto.randomUUID(),author:me.id,author_name:prof.name,kind,body,thread,reply_to:replyTo||null};replyTo=null;rpl();
+ for(let i=0;i<4;i++){const r=await sb.from('messages').insert(row);if(!r.error||r.error.code==='23505')return;if(r.error.code||i===3)return toast(online?r.error.message:'Нет интернета — не отправлено');await sleep(1500*(i+1))}
+}
 
 /* ---------- экран ---------- */
 function go(t){tab=t;peer=null;if(drv&&t!=='chat'&&t!=='map')Promise.all([sb.from('profiles').select('*'),sb.from('alerts').select('user_id')]).then(([a,b])=>{profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);al=b.data||[];draw()});draw()}
@@ -344,7 +356,7 @@ function rbMove(i,d){const j=i+d;if(j<0||j>=rb.length)return;[rb[i],rb[j]]=[rb[j
 async function rbSend(){const st=rb.filter(s=>s.on).map(s=>({n:s.n,d:0}));if(!st.length)return toast('Выберите остановки');$('#rbm').remove();await post('route',JSON.stringify(st))}
 /* ---------- карта ---------- */
 function initMap(){
- if(!map){map=L.map('map').setView([37.0,35.32],13);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+ if(!map){map=L.map('map').setView([37.0,35.32],13);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap',crossOrigin:true}).addTo(map);
   mk=L.marker([37,35.32],{icon:L.divIcon({html:'<div style="font-size:32px">🚌</div>',className:'',iconSize:[32,32]})});sg=L.layerGroup().addTo(map)}
  setTimeout(()=>{map.invalidateSize();updBus();updStops()},50);$('#pin').style.display=drv?'none':'block';
 }
@@ -375,5 +387,18 @@ function ring(){
 }
 async function ack(){clearInterval(rg);$('#alarm').style.display='none';await sb.from('alerts').update({ack:true}).eq('user_id',me.id).eq('ack',false)}
 
+/* ---------- защита от копирования (выключается: PROTECT=false) ---------- */
+const PROTECT=true;
+if(PROTECT){
+ ['contextmenu','copy','cut','dragstart','selectstart'].forEach(ev=>document.addEventListener(ev,e=>{if(!/INPUT|TEXTAREA/.test(e.target.tagName))e.preventDefault()}));
+ document.addEventListener('keydown',e=>{const k=(e.key||'').toLowerCase();if(e.key==='F12'||((e.ctrlKey||e.metaKey)&&(['u','s','p'].includes(k)||(e.shiftKey&&['i','j','c'].includes(k)))))e.preventDefault()});
+ setInterval(()=>{const open=!('ontouchstart' in window)&&(outerWidth-innerWidth>160||outerHeight-innerHeight>220);document.body.style.filter=open?'blur(14px)':'';document.body.style.pointerEvents=open?'none':''},1000);
+}
+/* ---------- интернет: баннер, проверка связи, офлайн-кэш ---------- */
+let online=true;
+function setNet(v){if(v===online)return;online=v;$('#net').style.display=v?'none':'block';if(v&&me)load().then(draw).catch(()=>{})}
+addEventListener('offline',()=>setNet(false));addEventListener('online',()=>setNet(true));
+setInterval(async()=>{try{const c=new AbortController(),t=setTimeout(()=>c.abort(),6000);const r=await fetch(URL_+'/auth/v1/health',{headers:{apikey:KEY_},cache:'no-store',signal:c.signal});clearTimeout(t);setNet(r.status<500)}catch(e){setNet(false)}},12000);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 const IC=new URLSearchParams(location.search).get('i');IC?inviteView(IC):init();
 </script></body></html>
