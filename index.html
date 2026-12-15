@@ -2,6 +2,7 @@
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#008069">
+<meta name="color-scheme" content="light dark">
 <link rel="manifest" href="manifest.json">
 <title>Дети Уммы</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -36,6 +37,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webki
 input,textarea{-webkit-user-select:text;user-select:text}
 img{-webkit-user-drag:none}
 #net{display:none;position:fixed;top:0;left:0;right:0;background:#d93025;color:#fff;text-align:center;padding:calc(6px + env(safe-area-inset-top)) 6px 6px;z-index:100;font-weight:600}
+#mapc{position:absolute;inset:0}
 #pin{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:500;width:auto;box-shadow:0 2px 6px #0006}
 header{background:var(--hd);color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center}
 header b{flex:1;font-size:17px}header small{opacity:.8}
@@ -72,6 +74,75 @@ footer button{border:0;background:var(--ac);color:#fff;border-radius:50%;width:4
 #toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 16px;border-radius:16px;display:none;z-index:50}
 #note{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:500;background:var(--cd);padding:6px 14px;border-radius:14px;box-shadow:0 1px 4px #0005}
 .warn{background:#d93025;color:#fff;padding:8px;border-radius:8px;margin:6px 0;display:none}
+
+/* ===== Оформление: WhatsApp + стекло + рубин ===== */
+:root{--ruby:#c2123f;--ruby2:#7d0a28;--g1:#25d366;--g2:#00a884;--glass:rgba(255,255,255,.72);--glass2:rgba(255,255,255,.88);--edge:rgba(255,255,255,.55);--sh:0 8px 28px rgba(11,20,26,.18);--dots:rgba(11,20,26,.05);--bar:rgba(0,128,105,.96)}
+@media(prefers-color-scheme:dark){:root{--glass:rgba(32,44,51,.68);--glass2:rgba(32,44,51,.9);--edge:rgba(255,255,255,.08);--sh:0 8px 28px rgba(0,0,0,.45);--dots:rgba(255,255,255,.04);--bar:rgba(32,44,51,.94)}}
+body{background:radial-gradient(circle at 15% 8%,rgba(37,211,102,.22),transparent 46%),radial-gradient(circle at 90% 92%,rgba(194,18,63,.2),transparent 46%),var(--bg);background-attachment:fixed}
+header,nav,footer,.card,.row,.sys,.chips span,#toast,#note,.auth,.rx,div[style*="inset:0"]{-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
+header{background:linear-gradient(135deg,var(--bar),rgba(7,94,84,.96));box-shadow:0 2px 14px rgba(0,0,0,.28);position:relative;z-index:10}
+@media(prefers-color-scheme:dark){header{background:linear-gradient(135deg,rgba(32,44,51,.96),rgba(22,32,38,.96))}}
+header b{display:flex;align-items:center;gap:11px;font-size:17px;line-height:1.15}
+header b::before{content:'🚌';display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#25d366,#128c7e);box-shadow:inset 0 0 0 2px rgba(255,255,255,.35),0 2px 8px rgba(0,0,0,.3);font-size:21px}
+header b small{display:block;font-weight:400;font-size:12px;opacity:.78}
+header button{min-width:36px;height:36px;border-radius:18px;padding:0 11px;background:rgba(255,255,255,.12);transition:transform .15s,background .2s}
+header button:active{transform:scale(.9);background:rgba(255,255,255,.28)}
+nav{background:var(--bar);box-shadow:0 2px 10px rgba(0,0,0,.2);position:relative;z-index:9}
+nav a{position:relative;border-bottom:0!important;transition:color .2s,background .2s;font-weight:500;user-select:none}
+nav a::after{content:'';position:absolute;left:18%;right:18%;bottom:0;height:3px;border-radius:3px;background:#25d366;transform:scaleX(0);transition:transform .28s cubic-bezier(.2,.9,.3,1)}
+nav a.on::after{transform:scaleX(1)}nav a:active{background:rgba(255,255,255,.08)}
+#list{background-image:radial-gradient(circle at 18px 18px,var(--dots) 1.5px,transparent 1.7px),radial-gradient(circle at 48px 44px,var(--dots) 1.2px,transparent 1.4px);background-size:64px 64px;scroll-behavior:smooth}
+#list::-webkit-scrollbar{width:6px}#list::-webkit-scrollbar-thumb{background:rgba(128,128,128,.35);border-radius:3px}
+.b{position:relative;border-radius:9px;border-top-left-radius:0;padding:6px 9px 7px;box-shadow:0 1px .5px rgba(11,20,26,.14)}
+.b.me{border-top-left-radius:9px;border-top-right-radius:0}
+.b::before{content:'';position:absolute;top:0;left:-7px;width:8px;height:13px;background:var(--in);clip-path:polygon(100% 0,100% 100%,0 0)}
+.b.me::before{left:auto;right:-7px;background:var(--out);clip-path:polygon(0 0,100% 0,0 100%)}
+.b.n{animation:pop .26s cubic-bezier(.2,.9,.3,1.25)}
+.b s{opacity:.62}
+.sys{background:rgba(255,238,186,.9);box-shadow:0 1px 3px rgba(0,0,0,.18);border-radius:10px}
+.sys.ok{background:linear-gradient(135deg,rgba(209,245,211,.95),rgba(168,230,176,.95))}
+.card,.row{background:var(--glass);border:1px solid var(--edge);border-radius:16px;box-shadow:var(--sh)}
+.card button,.row button,.btn{transition:transform .15s,box-shadow .2s,filter .2s,background .2s}
+.card button,.row button{border-radius:18px}
+.card button:active,.row button:active,.btn:active{transform:scale(.95)}
+.card button.on{background:linear-gradient(135deg,var(--g1),var(--g2));border-color:transparent;box-shadow:0 2px 10px rgba(0,168,132,.45)}
+.btn{background:linear-gradient(135deg,var(--g1),var(--g2));border-radius:14px;font-weight:600;box-shadow:0 4px 14px rgba(0,168,132,.35)}
+.btn.red{background:linear-gradient(135deg,var(--ruby),var(--ruby2));box-shadow:0 4px 14px rgba(194,18,63,.42)}
+footer{background:rgba(240,242,245,.74);gap:8px}
+@media(prefers-color-scheme:dark){footer{background:rgba(11,20,26,.72)}}
+footer input{border-radius:24px;box-shadow:0 1px 2px rgba(0,0,0,.16);transition:box-shadow .2s}
+footer input:focus{outline:0;box-shadow:0 0 0 3px rgba(0,168,132,.3)}
+footer button{background:linear-gradient(135deg,var(--g1),var(--g2));box-shadow:0 3px 10px rgba(0,168,132,.4);transition:transform .15s}
+footer button:nth-child(-n+2){background:var(--in);box-shadow:0 1px 2px rgba(0,0,0,.18);font-size:18px}
+footer button:active{transform:scale(.9)}
+.chips{background:transparent}.chips span{background:var(--glass);color:var(--tx);border:1px solid var(--edge);box-shadow:0 1px 3px rgba(0,0,0,.15);transition:transform .15s}.chips span:active{transform:scale(.93)}
+.rs::after{background:linear-gradient(var(--ruby),var(--ruby2))}
+.rs.ok::after{background:linear-gradient(#25d366,#00a884)}
+.dot{border-color:var(--ruby);box-shadow:0 0 0 3px rgba(194,18,63,.15)}
+.rs.ok .dot{background:linear-gradient(135deg,#25d366,#00a884);border-color:#25d366;box-shadow:0 0 0 3px rgba(37,211,102,.22)}
+.nx{color:var(--ruby)}
+@keyframes pl{0%{box-shadow:0 0 0 0 rgba(194,18,63,.55)}100%{box-shadow:0 0 0 12px rgba(194,18,63,0)}}
+.rx{background:var(--glass);border:1px solid var(--edge)}
+#alarm{background:radial-gradient(circle at 50% 40%,#e0115f,#6d0820);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#alarm button{background:#fff;color:var(--ruby2);font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+@keyframes bl{50%{filter:brightness(.7)}}
+#net,.warn{background:linear-gradient(90deg,var(--ruby),var(--ruby2))}
+#net{animation:down .3s ease-out;box-shadow:0 3px 14px rgba(0,0,0,.35)}
+#toast{background:rgba(17,27,33,.9);border-radius:20px;box-shadow:0 6px 24px rgba(0,0,0,.4);animation:up .25s ease-out;max-width:88%;text-align:center}
+#note{background:var(--glass);border:1px solid var(--edge);border-radius:20px;font-weight:600}
+div[style*="inset:0"]{animation:fade .2s ease-out}
+div[style*="inset:0"]>.card{background:var(--glass2);animation:pop .26s cubic-bezier(.2,.9,.3,1.2)}
+#msgm>.card{animation:sheet .3s cubic-bezier(.2,.9,.3,1)}
+#msgm span{display:inline-block;transition:transform .15s;cursor:pointer}#msgm span:active{transform:scale(1.55)}
+.auth{background:var(--glass);border:1px solid var(--edge);border-radius:26px;box-shadow:var(--sh);animation:pop .45s cubic-bezier(.2,.9,.3,1.2)}
+.auth h1{background:linear-gradient(90deg,var(--g1),var(--g2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.auth input{border-radius:14px;background:var(--glass2);transition:box-shadow .2s}.auth input:focus{outline:0;box-shadow:0 0 0 3px rgba(0,168,132,.35)}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.94)}}
+@keyframes fade{from{opacity:0}}
+@keyframes sheet{from{opacity:0;transform:translateY(44px)}}
+@keyframes up{from{opacity:0;transform:translate(-50%,14px)}}
+@keyframes down{from{transform:translateY(-100%)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <div id="root"></div><div id="alarm">🚌<br>Водитель ждёт!<br><button onclick="ack()">Я выхожу</button></div><div id="net">⚠ Пропал интернет</div><div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -85,8 +156,8 @@ const sb=supabase.createClient(URL_,KEY_);
 const $=s=>document.querySelector(s);
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dg=p=>String(p||'').replace(/\D/g,'');
-const T={chat:'Чат',route:'Маршрут',people:'Люди',admin:'Админ',map:'Карта',dm:'Личные'};
-let absn=[],reads={},adm,stf,cfg={chat_locked:false},invs=[],logs=[],reacts={},replyTo=null,lastTab,sg,fitted=false,al=[],me,prof,drv,profiles={},msgs=[],votes={},bus={},tab='chat',peer=null,actx,rg,map,mk,pos,lastFix=0,gw,iv,wl;
+const T={chat:'💬 Чат',route:'🧭 Маршрут',people:'👥 Люди',admin:'🛡 Админ',map:'🗺 Карта',dm:'✉️ Личные'};
+let rendered=new Set(),absn=[],reads={},adm,stf,cfg={chat_locked:false},invs=[],logs=[],reacts={},replyTo=null,lastTab,sg,fitted=false,al=[],me,prof,drv,profiles={},msgs=[],votes={},bus={},tab='chat',peer=null,actx,rg,map,mk,pos,lastFix=0,gw,iv,wl;
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',3500)}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -132,8 +203,8 @@ function out(){localStorage.removeItem('cache');localStorage.removeItem('prof');
 
 /* ---------- данные ---------- */
 async function start(){
- $('#root').innerHTML=`<div id=app><header><b>🚌 Дети Уммы</b><small>${esc(prof.name)}${drv?' · водитель':''}</small><button onclick=guide()>❓</button><button onclick=out()>Выйти</button></header><nav id=nav></nav>
- <div id=list></div><div id=map><div id=note></div><button id=pin class=btn onclick=setPin()>📍 Моя остановка — это место</button></div><div id=rpl></div><div id=chips></div><footer id=comp><button onclick="$('#fi').click()">📷</button><button onclick=sendLoc()>📍</button><input type=file id=fi accept="image/*" hidden onchange=sendImg(this)><input id=txt placeholder="Сообщение" onkeydown="if(event.key==='Enter')send()"><button onclick=send()>➤</button></footer></div>`;
+ $('#root').innerHTML=`<div id=app><header><b><span>Дети Уммы<small>${esc(prof.name)}${drv?' · водитель':adm?' · администратор':stf?' · модератор':''}</small></span></b><button onclick=guide()>❓</button><button onclick=out()>Выйти</button></header><nav id=nav></nav>
+ <div id=list></div><div id=map><div id=mapc></div><div id=note></div><button id=pin class=btn onclick=setPin()>📍 Моя остановка — это место</button></div><div id=rpl></div><div id=chips></div><footer id=comp><button onclick="$('#fi').click()">📷</button><button onclick=sendLoc()>📍</button><input type=file id=fi accept="image/*" hidden onchange=sendImg(this)><input id=txt placeholder="Сообщение" onkeydown="if(event.key==='Enter')send()"><button onclick=send()>➤</button></footer></div>`;
  await load();
  if(drv)sb.from('messages').delete().lt('created_at',new Date(Date.now()-7*864e5).toISOString());
  sb.channel('rt')
@@ -167,7 +238,7 @@ async function post(kind,body,thread=null){
 
 /* ---------- экран ---------- */
 function go(t){tab=t;peer=null;if(t==='admin')loadAdmin();if(adm&&t!=='chat'&&t!=='map')Promise.all([sb.from('profiles').select('*'),sb.from('alerts').select('user_id')]).then(([a,b])=>{profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);al=b.data||[];draw()});draw()}
-function draw(){
+function draw(){if(!rendered.size&&msgs.length)msgs.forEach(m=>rendered.add(m.id));
  const tabs=drv?['chat','route','people','admin','map']:adm?['chat','people','admin','map']:stf?['chat','admin','map']:['chat','map'];
  $('#nav').innerHTML=tabs.map(t=>`<a class="${t===tab?'on':''}" onclick="go('${t}')">${t==='dm'&&!drv?'Водителю':T[t]}</a>`).join('');
  const isMap=tab==='map';$('#map').style.display=isMap?'block':'none';$('#list').style.display=isMap?'none':'block';
@@ -176,7 +247,7 @@ function draw(){
  $('#chips').innerHTML=(tab==='chat'&&drv)?`<div class=chips>${['Выезжаю из садика','Опаздываю на 10 минут','Уважаемые родители, '].map(t=>`<span onclick="$('#txt').value='${t}';$('#txt').focus()">${t}</span>`).join('')}</div>`:'';
  if(isMap){initMap();return}
  const L=$('#list'),near=L.scrollHeight-L.scrollTop-L.clientHeight<200;
- L.innerHTML=tab==='admin'?adminHtml():tab==='people'?peopleHtml():tab==='route'?routeHtml():(tab==='dm'&&drv&&!peer)?peersHtml():chatHtml();
+ L.innerHTML=tab==='admin'?adminHtml():tab==='people'?peopleHtml():tab==='route'?routeHtml():(tab==='dm'&&drv&&!peer)?peersHtml():chatHtml();msgs.forEach(m=>rendered.add(m.id));
  if((tab==='chat'||tab==='dm')&&(near||tab!==lastTab))L.scrollTop=L.scrollHeight;lastTab=tab;if(tab==='chat')markRead();
 }
 function chatHtml(){
@@ -194,7 +265,7 @@ function msgHtml(m){
   const v=votes[m.id]||{};
   if(drv){const y=Object.values(v).filter(x=>x==='yes').length,n=Object.values(v).filter(x=>x==='no').length,tot=Object.values(profiles).filter(p=>p.role!=='driver').length;
    return`<div class=card>🗓 <b>${esc(m.body)}</b><br>👍 ${y} · ❌ ${n} · без ответа ${tot-y-n} · видели ${(reads[m.id]||new Set()).size}</div>`}
-  return`<div class=card>🗓 <b>${esc(m.body)}</b><br>Ребёнок едет?<br>${voteOpen(m)?`<button class="${v[me.id]==='yes'?'on':''}" onclick="vote('${m.id}','yes')">👍 Едем</button><button class="${v[me.id]==='no'?'on':''}" onclick="vote('${m.id}','no')">❌ Не едем</button>`:'<small>Приём ответов закрыт'+(v[me.id]?': ваш ответ '+(v[me.id]==='yes'?'👍':'❌'):'')+'</small>'}<br><button onclick="absDlg()">🏖 Не едем долго</button></div>`;
+  return`<div class=card>🗓 <b>${esc(m.body)}</b><br>Ребёнок едет?<br>${voteOpen(m)?`<button class="${v[me.id]==='yes'?'on':''}" onclick="vote('${m.id}','yes')">👍 Едем</button><button class="${v[me.id]==='no'?'on':''}" onclick="vote('${m.id}','no')">❌ Не едем</button>`:'<small>Приём ответов закрыт'+(v[me.id]?': ваш ответ '+(v[me.id]==='yes'?'👍':'❌'):'')+'</small>'}<br><button onclick="absDlg()">📅 Не едем долго</button></div>`;
  }
  const who=(!mine&&(tab==='chat'||drv))?`<i>${esc(m.author_name)}</i>`:'';
  const rp=m.reply_to&&msgs.find(x=>x.id===m.reply_to),q=rp?`<div class=q><b>${esc(rp.author_name)}</b><br>${esc((rp.kind==='image'?'📷 Фото':rp.kind==='loc'?'📍 Геопозиция':rp.body)||'').slice(0,80)}</div>`:'';
@@ -202,7 +273,7 @@ function msgHtml(m){
  let c=esc(m.body);
  if(m.kind==='image')c=`<img src="${URL_}/storage/v1/object/public/chat/${esc(m.body)}" loading=lazy onclick="event.stopPropagation();window.open(this.src)">`;
  if(m.kind==='loc'){const[la,lo]=String(m.body).split(',');c=`<a href="https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=17/${la}/${lo}" target=_blank onclick="event.stopPropagation()">📍 Геопозиция</a>`}
- return`<div class="b ${mine?'me':''}" onpointerdown="lp('${m.id}')" onpointerup=lpc() onpointermove=lpc() onpointercancel=lpc() oncontextmenu="lpc();menu('${m.id}');return false">${who}${q}${c}<s>${m.edited?'изменено · ':''}${t}${m.pending?' 🕓':mine?tick(m):''}</s>${rh}</div>`;
+ return`<div class="b ${mine?'me':''} ${rendered.has(m.id)?'':'n'}" onpointerdown="lp('${m.id}')" onpointerup=lpc() onpointermove=lpc() onpointercancel=lpc() oncontextmenu="lpc();menu('${m.id}');return false">${who}${q}${c}<s>${m.edited?'изменено · ':''}${t}${m.pending?' 🕓':mine?tick(m):''}</s>${rh}</div>`;
 }
 function peersHtml(){
  const ps=Object.values(profiles).filter(p=>p.role!=='driver');
@@ -230,7 +301,7 @@ function routeHtml(){
  <button class=btn onclick="buildRoute()">🧭 Отправить порядок остановок</button>
  <button class=btn onclick="invite()">🔗 Пригласить по QR / ссылке</button>
  <div class=sys>${poll?`👍 ${y} · ❌ ${n} · без ответа ${ps.length-y-n}`:'Опроса ещё не было'}</div>`;
- return h+ps.map(p=>{const s=v[p.id],abs=absOf(p.id);return`<div class="row ${s==='yes'&&!abs?'':'no'}"><b>${abs?'🏖':s==='yes'?'👍':s==='no'?'❌':'⏳'} ${esc(p.stop)}</b> · ${esc(p.child)}<br><small>${esc(p.name)}</small><br>
+ return h+ps.map(p=>{const s=v[p.id],abs=absOf(p.id);return`<div class="row ${s==='yes'&&!abs?'':'no'}"><b>${abs?'📅':s==='yes'?'👍':s==='no'?'❌':'⏳'} ${esc(p.stop)}</b> · ${esc(p.child)}<br><small>${esc(p.name)}</small><br>
  <button onclick="eta('${p.id}')">⏱ Буду через…</button><button onclick="arrived('${p.id}')">✅ Прибыл</button><button onclick="wake('${p.id}')">⏰ Разбудить</button><br>
  <a href="tel:+${dg(p.phone)}">📞 Позвонить</a><a href="https://wa.me/${dg(p.phone)}" target=_blank>💬 WhatsApp</a></div>`}).join('');
 }
@@ -293,7 +364,7 @@ function peopleHtml(){
  if(!ps.length)return'<div class=sys>Пока никого нет. Создайте приглашение во вкладке «Маршрут».</div>';
  return`<div class=sys>Статистика за 7 дней · опросов: ${polls.length}</div>`+ps.map(p=>{
   const v=polls.map(m=>(votes[m.id]||{})[p.id]),y=v.filter(x=>x==='yes').length,n=v.filter(x=>x==='no').length,w=al.filter(a=>a.user_id===p.id).length;
-  return`<div class=row><b>${{educator:'👩‍🏫',moderator:'🛡',admin:'⚙️'}[p.role]||'👨‍👩‍👧'} ${esc(p.stop||p.name)}</b> <small>${{parent:'родитель',educator:'воспитатель',moderator:'модератор',admin:'администратор'}[p.role]}${p.muted?' · 🔇 заглушён':''}${p.blocked?' · ⛔ заблокирован':''}</small> · ${esc(p.child||'—')}<br><small>${esc(p.name)} · +${esc(p.phone)}</small><br><small>👍 ${y} · ❌ ${n} · без ответа ${polls.length-y-n} · будили всего: ${w}</small><br>
+  return`<div class=row><b>${esc(p.stop||p.name)}</b> <small>${{parent:'родитель',educator:'воспитатель',moderator:'модератор',admin:'администратор'}[p.role]}${p.muted?' · 🔇 заглушён':''}${p.blocked?' · ⛔ заблокирован':''}</small> · ${esc(p.child||'—')}<br><small>${esc(p.name)} · +${esc(p.phone)}</small><br><small>👍 ${y} · ❌ ${n} · без ответа ${polls.length-y-n} · будили всего: ${w}</small><br>
   <button onclick="editP('${p.id}')">✏️ Изменить</button><button onclick="pwP('${p.id}')">🔑 Пароль</button><button onclick="delP('${p.id}')">🗑 Удалить</button><button onclick="mute('${p.id}',${!p.muted}).then(refreshPeople)">${p.muted?'🔊 Снять заглушку':'🔇 Заглушить'}</button><button onclick="blockU('${p.id}',${!p.blocked}).then(refreshPeople)">${p.blocked?'✅ Разблокировать':'⛔ Заблокировать'}</button>${drv?`<button onclick="roleP('${p.id}')">👑 Роль</button>`:''}<br><a href="tel:+${dg(p.phone)}">📞 Позвонить</a><a href="https://wa.me/${dg(p.phone)}" target=_blank>💬 WhatsApp</a></div>`}).join('');
 }
 async function editP(id){
@@ -316,7 +387,7 @@ function menu(id){
  o.onclick=e=>{if(e.target===o)o.remove()};
  const mine=m.author===me.id,cl="this.closest('.card').parentNode.remove()";
  const b=(t,js,c='')=>`<button class="btn ${c}" onclick="${js};${cl}">${t}</button>`;
- o.innerHTML=`<div class=card style="width:100%;max-width:420px;margin:0 0 12px;text-align:center"><div style="font-size:30px">${['👍','❤️','😂','😮','🙏'].map(e=>`<span onclick="react('${id}','${e}');${cl}" style="margin:0 7px">${e}</span>`).join('')}</div>`
+ o.innerHTML=`<div class=card style="width:100%;max-width:420px;margin:0 0 12px;text-align:center"><div style="font-size:30px">${['👍','✅','❌','❓','⏳'].map(e=>`<span onclick="react('${id}','${e}');${cl}" style="margin:0 7px">${e}</span>`).join('')}</div>`
   +b('↩ Ответить',`replyTo='${id}';rpl();$('#txt').focus()`)
   +(mine&&m.kind==='text'?b('✏️ Изменить',`editM('${id}')`):'')
   +b('ℹ️ Информация',`info('${id}')`)
@@ -359,7 +430,7 @@ function routeCard(m){
  const nx=st.findIndex(s=>!s.d),mine=(prof.stop||'').trim().toLowerCase();
  return`<div class="card rt"><b>🚌 Маршрут</b> <small style="color:var(--mu)">пройдено ${st.filter(s=>s.d).length} из ${st.length}</small>`+st.map((s,i)=>{
   const ok=!!s.d,you=!drv&&s.n.trim().toLowerCase()===mine;
-  return`<div class="rs ${ok?'ok':'no'} ${i===nx?'cur':''}" ${drv?`onclick="togStop('${m.id}',${i})"`:''}><div class=dot>${ok?'✓':''}</div><div class=nm>${esc(s.n)}${you?' <em>— ваша</em>':''}${i===nx?'<div class=nx>Следующая остановка</div>':''}${ok?`<small>${new Date(s.d).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})}</small>`:''}</div></div>`}).join('')+(nx<0?'<div class="sys ok" style="margin:6px 0">🏁 Все остановки пройдены</div>':'')+'</div>';
+  return`<div class="rs ${ok?'ok':'no'} ${i===nx?'cur':''}" ${drv?`onclick="togStop('${m.id}',${i})"`:''}><div class=dot>${ok?'✓':''}</div><div class=nm>${esc(s.n)}${you?' <em>— ваша</em>':''}${i===nx?'<div class=nx>Следующая остановка</div>':''}${ok?`<small>${new Date(s.d).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})}</small>`:''}</div></div>`}).join('')+(nx<0?'<div class="sys ok" style="margin:6px 0">✅ Все остановки пройдены</div>':'')+'</div>';
 }
 async function togStop(id,i){
  const m=msgs.find(x=>x.id===id);if(!m)return;
@@ -440,7 +511,7 @@ function absOf(id){const t=new Date(Date.now()+(new Date().getHours()>=12?864e5:
 function absDlg(){
  const mine=absn.filter(a=>a.user_id===me.id),td=new Date().toLocaleDateString('sv'),o=document.createElement('div');
  o.style.cssText='position:fixed;inset:0;background:#000b;z-index:90;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto';
- o.innerHTML=`<div class=card style="max-width:360px;width:100%"><b>🏖 Не едем долго</b><br><small>В эти дни водитель вас не ждёт, отвечать на опрос не нужно.</small><br>С <input type=date id=af value="${td}" min="${td}"> по <input type=date id=at value="${td}" min="${td}">${mine.map(a=>`<div class=row>${a.from_d} — ${a.to_d} <button onclick="delAbs('${a.from_d}','${a.to_d}',this)">Отменить</button></div>`).join('')}<button class=btn onclick="saveAbs(this)">Сохранить</button><button class="btn red" onclick="this.closest('.card').parentNode.remove()">Закрыть</button></div>`;
+ o.innerHTML=`<div class=card style="max-width:360px;width:100%"><b>📅 Не едем долго</b><br><small>В эти дни водитель вас не ждёт, отвечать на опрос не нужно.</small><br>С <input type=date id=af value="${td}" min="${td}"> по <input type=date id=at value="${td}" min="${td}">${mine.map(a=>`<div class=row>${a.from_d} — ${a.to_d} <button onclick="delAbs('${a.from_d}','${a.to_d}',this)">Отменить</button></div>`).join('')}<button class=btn onclick="saveAbs(this)">Сохранить</button><button class="btn red" onclick="this.closest('.card').parentNode.remove()">Закрыть</button></div>`;
  document.body.appendChild(o);
 }
 async function saveAbs(b){const f=$('#af').value,t=$('#at').value;if(!f||!t||t<f)return toast('Проверьте даты');const r=await sb.from('absences').insert({user_id:me.id,from_d:f,to_d:t});if(r.error)return toast(r.error.message);absn.push({user_id:me.id,from_d:f,to_d:t});toast('Сохранено');b.closest('.card').parentNode.remove()}
@@ -461,16 +532,42 @@ function guide(){
  document.body.appendChild(o);
 }
 /* ---------- карта ---------- */
-function initMap(){
- if(!map){map=L.map('map').setView([37.0,35.32],13);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap',crossOrigin:true}).addTo(map);
-  mk=L.marker([37,35.32],{icon:L.divIcon({html:'<div style="font-size:32px">🚌</div>',className:'',iconSize:[32,32]})});sg=L.layerGroup().addTo(map)}
- setTimeout(()=>{map.invalidateSize();updBus();updStops()},50);$('#pin').style.display=drv?'none':'block';
+// Карта: если вписать ключ Google Maps в GKEY, включится обычная карта Google. Без ключа работает запасная карта (CARTO).
+const GKEY='';
+let eng=null,mapBusy=false;
+function loadGoogle(){return new Promise((res,rej)=>{if(window.google&&google.maps)return res();window.__gm=res;const s=document.createElement('script');s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(GKEY)+'&callback=__gm&loading=async';s.onerror=rej;setTimeout(()=>rej(new Error('timeout')),12000);document.head.appendChild(s)})}
+const GM={
+ init(el){this.m=new google.maps.Map(el,{center:{lat:37,lng:35.32},zoom:13,streetViewControl:false,mapTypeControl:false,fullscreenControl:false,gestureHandling:'greedy'});
+  this.bus=new google.maps.Marker({map:null,zIndex:99,icon:{path:google.maps.SymbolPath.CIRCLE,scale:15,fillColor:'#00a884',fillOpacity:1,strokeColor:'#fff',strokeWeight:3},label:{text:'🚌',fontSize:'18px'}});this.st=[]},
+ setBus(p){this.bus.setPosition({lat:p[0],lng:p[1]});this.bus.setMap(this.m)},hideBus(){this.bus.setMap(null)},pan(p){this.m.panTo({lat:p[0],lng:p[1]})},
+ stops(list,fit){this.st.forEach(x=>x.setMap(null));
+  this.st=list.map(s=>new google.maps.Marker({map:this.m,position:{lat:s.lat,lng:s.lon},icon:{path:google.maps.SymbolPath.CIRCLE,scale:9,fillColor:s.color,fillOpacity:1,strokeColor:'#fff',strokeWeight:2,labelOrigin:new google.maps.Point(0,-2.5)},label:{text:s.name,fontSize:'12px',fontWeight:'600'}}));
+  if(fit){const b=new google.maps.LatLngBounds();list.forEach(s=>b.extend({lat:s.lat,lng:s.lon}));this.m.fitBounds(b,60)}},
+ resize(){google.maps.event.trigger(this.m,'resize')}
+};
+const LF={
+ init(el){this.m=L.map(el).setView([37,35.32],13);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,crossOrigin:true,attribution:'© OpenStreetMap, © CARTO'}).addTo(this.m);
+  this.bus=L.marker([37,35.32],{icon:L.divIcon({html:'<div style="font-size:32px">🚌</div>',className:'',iconSize:[32,32]})});this.g=L.layerGroup().addTo(this.m)},
+ setBus(p){this.bus.setLatLng(p).addTo(this.m)},hideBus(){this.bus.remove()},pan(p){this.m.panTo(p)},
+ stops(list,fit){this.g.clearLayers();
+  list.forEach(s=>L.circleMarker([s.lat,s.lon],{radius:9,color:'#fff',weight:2,fillColor:s.color,fillOpacity:1}).bindTooltip(s.name,{permanent:true,direction:'top',offset:[0,-8]}).addTo(this.g));
+  if(fit)this.m.fitBounds(list.map(s=>[s.lat,s.lon]),{padding:[40,40],maxZoom:16})},
+ resize(){this.m.invalidateSize()}
+};
+async function initMap(){
+ if(!eng){
+  if(mapBusy)return;mapBusy=true;
+  try{if(GKEY){await loadGoogle();eng=GM}else eng=LF}catch(e){toast('Google Maps недоступен, включена запасная карта');eng=LF}
+  try{eng.init($('#mapc'))}catch(e){toast('Карта не загрузилась')}
+  mapBusy=false;
+ }
+ setTimeout(()=>{if(eng&&eng.m){eng.resize();updBus();updStops()}},50);
 }
 function updStops(){
- if(!map||!sg)return;sg.clearLayers();const pts=[];
- Object.values(profiles).forEach(p=>{if(p.lat==null||(!drv&&p.id!==me.id))return;
-  L.circleMarker([p.lat,p.lon],{radius:9,color:'#fff',weight:2,fillColor:p.role==='educator'?'#1e88e5':'#00a884',fillOpacity:1}).bindTooltip(String(p.stop||p.name).replace(/</g,''),{permanent:true,direction:'top',offset:[0,-8]}).addTo(sg);pts.push([p.lat,p.lon])});
- if(pts.length&&!fitted&&!(bus&&bus.active)){map.fitBounds(pts,{padding:[40,40],maxZoom:16});fitted=true}
+ if(!eng||!eng.m)return;
+ const list=Object.values(profiles).filter(p=>p.lat!=null&&(drv||p.id===me.id)).map(p=>({lat:p.lat,lon:p.lon,name:String(p.stop||p.name).replace(/</g,''),color:p.role==='educator'?'#1e88e5':'#00a884'}));
+ const fit=list.length>0&&!fitted&&!(bus&&bus.active);eng.stops(list,fit);if(fit)fitted=true;
 }
 function setPin(){
  navigator.geolocation.getCurrentPosition(async p=>{const u={lat:p.coords.latitude,lon:p.coords.longitude};
@@ -479,9 +576,9 @@ function setPin(){
   e=>toast('Нет доступа к геопозиции: '+e.message),{enableHighAccuracy:true});
 }
 function updBus(){
- if(!map)return;const on=bus&&bus.active&&bus.lat!=null;
- $('#note').textContent=on?'🚌 Автобус в пути':(drv?'Маршрут не начат: вкладка «Маршрут» → «Начать»':'Маршрут сейчас не идёт');
- if(on){mk.setLatLng([bus.lat,bus.lon]).addTo(map);if(tab==='map')map.panTo([bus.lat,bus.lon])}else mk.remove();
+ if(!eng||!eng.m)return;const on=bus&&bus.active&&bus.lat!=null;
+ $('#note').textContent=on?'Автобус в пути':(drv?'Маршрут не начат: вкладка «Маршрут» → «Начать»':'Маршрут сейчас не идёт');
+ if(on){eng.setBus([bus.lat,bus.lon]);if(tab==='map')eng.pan([bus.lat,bus.lon])}else eng.hideBus();
 }
 
 /* ---------- будильник у родителя ---------- */
