@@ -256,10 +256,10 @@ async function post(kind,body,thread=null){
 }
 
 /* ---------- экран ---------- */
-function go(t){tab=t;peer=null;if(t==='admin')loadAdmin();if(adm&&t!=='chat'&&t!=='map')Promise.all([sb.from('profiles').select('*'),sb.from('alerts').select('user_id')]).then(([a,b])=>{profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);al=b.data||[];draw()});draw()}
+function go(t){tab=t;peer=null;if(t==='admin')loadAdmin();if(adm&&t!=='chat'&&t!=='map'&&t!=='people'&&t!=='admin')Promise.all([sb.from('profiles').select('*'),sb.from('alerts').select('user_id')]).then(([a,b])=>{profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);al=b.data||[];draw()});draw()}
 function draw(){if(!rendered.size&&msgs.length)msgs.forEach(m=>rendered.add(m.id));
- const tabs=drv?['chat','route','people','admin','map']:adm?['chat','people','admin','map']:stf?['chat','admin','map']:['chat','map'];
- $('#nav').innerHTML=tabs.map(t=>`<a class="${t===tab?'on':''}" onclick="go('${t}')">${t==='dm'&&!drv?'Водителю':T[t]}</a>`).join('');
+ const tabs=drv?['chat','route','map']:['chat','map'];
+ $('#nav').innerHTML=tabs.map(t=>`<a class="${t===tab?'on':''}" onclick="go('${t}')">${T[t]}</a>`).join('');
  const isMap=tab==='map';$('#map').style.display=isMap?'block':'none';$('#list').style.display=isMap?'none':'block';
  const ro=prof.muted||(!stf&&cfg.chat_locked),showC=tab==='chat'&&!ro;
  $('#comp').style.display=showC?'flex':'none';if(!showC)$('#rpl').style.display='none';else if(replyTo)rpl();
@@ -271,9 +271,10 @@ function draw(){if(!rendered.size&&msgs.length)msgs.forEach(m=>rendered.add(m.id
 }
 function showGroupSettings(){
  const o=document.createElement('div');
+ o.id='groupSettings';
  o.style.cssText='position:fixed;inset:0;background:var(--bg);z-index:1000;overflow:auto;padding:20px';
  const isAdm=adm;
- o.innerHTML=`<div style="display:flex;align-items:center;gap:15px;margin-bottom:20px"><button onclick="this.closest('div').parentNode.remove()">←</button><b>Данные группы</b></div>
+ o.innerHTML=`<div style="display:flex;align-items:center;gap:15px;margin-bottom:20px"><button onclick="document.getElementById('groupSettings').remove();$('#app').style.display='flex'">←</button><b>Данные группы</b></div>
  <div class=card style="text-align:center">
   <div style="width:100px;height:100px;background:#ccc;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden" onclick="${isAdm?'$(\'#iconInput\').click()':''}">
     ${cfg.icon?`<img src="${cfg.icon}" style="width:100%;height:100%;object-fit:cover">`:'📷'}
@@ -286,27 +287,53 @@ function showGroupSettings(){
  <div class=row>
   <label><input type=checkbox ${prof.muted?'checked':''} onchange="toggleMute(this.checked)"> Отключить уведомления</label>
  </div>
+ <div class=row><b>Администрирование</b><br>
+  <button class=btn onclick="showAdminSub('people')">👥 Люди</button>
+  <button class=btn onclick="showAdminSub('admin')">🛡 Админ-панель</button>
+ </div>
  <div class=row><b>Администраторы</b><br>${Object.values(profiles).filter(p=>p.role==='admin'||p.role==='driver').map(p=>`<div>${esc(p.name)}</div>`).join('')}</div>
  ${isAdm?`<button class=btn onclick="saveGroupSettings()">Сохранить изменения</button>`:''}
- <button class="btn red" onclick="this.closest('div').parentNode.remove()">Выйти из группы</button>`;
+ <button class="btn red" onclick="this.remove()">Выйти из группы</button>`;
  document.body.appendChild(o);
+ $('#app').style.display='none';
+}
+
+function showAdminSub(tabName){
+ const o=document.createElement('div');
+ o.id='adminOverlay';
+ o.style.cssText='position:fixed;inset:0;background:var(--bg);z-index:1001;overflow:auto;padding:20px';
+ o.innerHTML=`<div style="display:flex;align-items:center;gap:15px;margin-bottom:20px"><button onclick="document.getElementById('adminOverlay').remove();$('#app').style.display='flex'">← Назад</button><b>${tabName==='people'?'Люди':'Админ-панель'}</b></div>
+ <div id=subContent></div>`;
+ document.body.appendChild(o);
+ $('#app').style.display='none';
+ const L=$('#subContent');
+ L.innerHTML=tabName==='admin'?adminHtml():peopleHtml();
 }
 async function uploadIcon(inp){
  const f=inp.files[0];if(!f)return;
  toast('Загрузка иконки…');
  const path='group/icon.jpg';
+ console.log('Uploading icon...', f);
  const u=await sb.storage.from('chat').upload(path,f,{upsert:true});
- if(u.error)return toast(u.error.message);
+ if(u.error) {
+   console.error('Upload error:', u.error);
+   return toast('Ошибка загрузки: ' + u.error.message);
+ }
  const {data}=sb.storage.from('chat').getPublicUrl(path);
  cfg.icon=data.publicUrl;
+ console.log('Updating app_settings with icon:', cfg.icon);
  await sb.from('app_settings').update({icon:cfg.icon}).eq('id',cfg.id);
  toast('Иконка обновлена');
  showGroupSettings();
 }
 async function saveGroupSettings(){
  const name=$('#gname').innerText,desc=$('#gdesc').innerText;
- const r=await sb.from('app_settings').update({name:name,desc:desc}).eq('id',cfg.id);
- if(r.error)return toast(r.error.message);
+ console.log('Saving settings:', {name, desc, id: cfg.id});
+ const r=await sb.from('app_settings').update({name:name,description:desc}).eq('id',cfg.id);
+ if(r.error) {
+   console.error('Save error:', r.error);
+   return toast('Ошибка сохранения: ' + r.error.message);
+ }
  document.title=name;
  toast('Сохранено');
 }
@@ -357,7 +384,7 @@ function routeHtml(){
  const y=ps.filter(p=>v[p.id]==='yes').length,n=ps.filter(p=>v[p.id]==='no').length;
  let h=`<div class="warn" id=warn>⚠ Геопозиция не передаётся!</div>
  <button class="btn ${gw!=null?'red':''}" onclick="${gw!=null?'stopRoute()':'startRoute()'}">${gw!=null?'⏹ Завершить маршрут':'▶ Начать маршрут (геопозиция)'}</button>
- <button class=btn onclick="newPoll()">🗓 Отправить опрос на завтра</button>
+ <button class=btn onclick="createPoll()">🗓 Отправить опрос на завтра</button>
  <button class=btn onclick="buildRoute()">🧭 Отправить порядок остановок</button>
  <button class=btn onclick="invite()">🔗 Пригласить по QR / ссылке</button>
  <div class=sys>${poll?`👍 ${y} · ❌ ${n} · без ответа ${ps.length-y-n}`:'Опроса ещё не было'}</div>`;
@@ -365,9 +392,24 @@ function routeHtml(){
  <button onclick="eta('${p.id}')">⏱ Буду через…</button><button onclick="arrived('${p.id}')">✅ Прибыл</button><button onclick="wake('${p.id}')">⏰ Разбудить</button><br>
  <a href="tel:+${dg(p.phone)}">📞 Позвонить</a><a href="https://wa.me/${dg(p.phone)}" target=_blank>💬 WhatsApp</a></div>`}).join('');
 }
-function newPoll(){const d=new Date(Date.now()+864e5).toLocaleDateString('ru',{weekday:'long',day:'numeric',month:'long'});post('poll','Завтра, '+d)}
+async function createPoll(){
+ const defaultTemplate = "Завтра, {date}. Кто едет, отметьтесь, пожалуйста. Кто не едет, можете игнорировать или поставить ❌.";
+ let template = localStorage.getItem('poll_template') || defaultTemplate;
+ const newTemplate = prompt('Введите шаблон опроса (используйте {date} для даты):', template);
+ if(!newTemplate)return;
+ localStorage.setItem('poll_template', newTemplate);
+ const dateStr = new Date(Date.now()+864e5).toLocaleDateString('ru',{weekday:'long',day:'numeric',month:'long'});
+ const title = newTemplate.replace('{date}', dateStr);
+ const ps=Object.values(profiles).filter(p=>p.role!=='driver'&&p.stop);
+ const stops=[...new Set(ps.map(p=>p.stop.trim()))].sort();
+ const body=title+'\n\n'+stops.map(s=>s+':').join('\n');
+ await post('poll',body);
+}
 function eta(id){const p=profiles[id],m=prompt('Через сколько минут буду?','10');if(m)post('eta',`${p.stop} · ${p.child||p.name} — буду через ${m} мин`)}
-function arrived(id){const p=profiles[id];markDone(p.stop);post('arrived',`${p.stop} · ${p.child||p.name} — Прибыл`);if(pos&&p.lat==null){const u={lat:pos.latitude,lon:pos.longitude};sb.from('profiles').update(u).eq('id',id);Object.assign(p,u)}}
+async function arrived(id){
+ const p=profiles[id];
+ if(p.id !== me.id && !confirm(`Вы уверены, что хотите отметить прибытие для остановки «${p.stop}»?`)) return;
+ markDone(p.stop);post('arrived',`${p.stop} · ${p.child||p.name} — Прибыл`);if(pos&&p.lat==null){const u={lat:pos.latitude,lon:pos.longitude};sb.from('profiles').update(u).eq('id',id);Object.assign(p,u)}}
 async function wake(id){
  const t0=new Date().toISOString();
  for(let i=0;i<3;i++){
@@ -666,7 +708,7 @@ function ring(){
 async function ack(){clearInterval(rg);$('#alarm').style.display='none';await sb.from('alerts').update({ack:true}).eq('user_id',me.id).eq('ack',false)}
 
 /* ---------- защита от копирования (выключается: PROTECT=false) ---------- */
-const PROTECT=true;
+const PROTECT=false;
 if(PROTECT){
  ['contextmenu','copy','cut','dragstart','selectstart'].forEach(ev=>document.addEventListener(ev,e=>{if(!/INPUT|TEXTAREA/.test(e.target.tagName))e.preventDefault()}));
  document.addEventListener('keydown',e=>{const k=(e.key||'').toLowerCase();if(e.key==='F12'||((e.ctrlKey||e.metaKey)&&(['u','s','p'].includes(k)||(e.shiftKey&&['i','j','c'].includes(k)))))e.preventDefault()});
