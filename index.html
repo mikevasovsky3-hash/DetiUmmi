@@ -126,8 +126,8 @@ footer button:active{transform:scale(.9)}
 #alarm{background:radial-gradient(circle at 50% 40%,#e0115f,#6d0820);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 #alarm button{background:#fff;color:var(--ruby2);font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.4)}
 @keyframes bl{50%{filter:brightness(.7)}}
-#net,.warn{background:linear-gradient(90deg,var(--ruby),var(--ruby2))}
-#net{animation:down .3s ease-out;box-shadow:0 3px 14px rgba(0,0,0,.35)}
+#net,#dev-warn,.warn{background:linear-gradient(90deg,var(--ruby),var(--ruby2))}
+#net,#dev-warn{animation:down .3s ease-out;box-shadow:0 3px 14px rgba(0,0,0,.35);position:fixed;top:0;left:0;right:0;color:#fff;text-align:center;padding:calc(6px + env(safe-area-inset-top)) 6px 6px;z-index:100;font-weight:600;display:none}
 #toast{background:rgba(17,27,33,.9);border-radius:20px;box-shadow:0 6px 24px rgba(0,0,0,.4);animation:up .25s ease-out;max-width:88%;text-align:center}
 #note{background:var(--glass);border:1px solid var(--edge);border-radius:20px;font-weight:600}
 div[style*="inset:0"]{animation:fade .2s ease-out}
@@ -144,7 +144,7 @@ div[style*="inset:0"]>.card{background:var(--glass2);animation:pop .26s cubic-be
 @keyframes down{from{transform:translateY(-100%)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
-<div id="root"></div><div id="alarm">🚌<br>Водитель ждёт!<br><button onclick="ack()">Я выхожу</button></div><div id="net">⚠ Пропал интернет</div><div id="toast"></div>
+<div id="root"></div><div id="alarm">🚌<br>Водитель ждёт!<br><button onclick="ack()">Я выхожу</button></div><div id="net">⚠ Пропал интернет</div><div id="dev-warn">⚠ Нельзя открывать инструменты разработчика</div><div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -193,17 +193,36 @@ async function init(){
  if(localStorage.getItem('perm')==='1'){unlockAudio();return start()}
  $('#root').innerHTML=`<div class="auth"><h1>Разрешения</h1><p>Чтобы не пропустить автобус, разрешите уведомления и звук.${drv?' Для маршрута понадобится доступ к геопозиции.':''}</p><button class=btn onclick="allow()">Разрешить и продолжить</button></div>`;
 }
-async function allow(){localStorage.setItem('perm','1');
- try{await Notification.requestPermission()}catch(e){}
- try{actx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}
- start();
+async function allow(){
+ try {
+   const perm = await Notification.requestPermission();
+   if (perm !== 'granted') {
+     toast('Разрешите уведомления');
+     return;
+   }
+   if (drv) {
+     try {
+       await new Promise((resolve, reject) => {
+         navigator.geolocation.getCurrentPosition(resolve, reject, {timeout: 5000});
+       });
+     } catch(e) {
+       toast('Разрешите доступ к геопозиции');
+       return;
+     }
+   }
+   localStorage.setItem('perm', '1');
+   try{actx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}
+   start();
+ } catch(e) {
+   toast('Ошибка при запросе разрешений');
+ }
 }
 function unlockAudio(){const f=()=>{try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}};document.addEventListener('pointerdown',f,{once:true});document.addEventListener('keydown',f,{once:true})}
 function out(){localStorage.removeItem('cache');localStorage.removeItem('prof');localStorage.removeItem('outbox');sb.auth.signOut().then(()=>location.reload())}
 
 /* ---------- данные ---------- */
 async function start(){
- $('#root').innerHTML=`<div id=app><header><b><span>Дети Уммы<small>${esc(prof.name)}${drv?' · водитель':adm?' · администратор':stf?' · модератор':''}</small></span></b><button onclick=guide()>❓</button><button onclick=out()>Выйти</button></header><nav id=nav></nav>
+ $('#root').innerHTML=`<div id=app><header><b><span onclick="showGroupSettings()">Дети Уммы<small>${esc(prof.name)}${drv?' · водитель':adm?' · администратор':stf?' · модератор':''}</small></span></b><button onclick=guide()>❓</button><button onclick=out()>Выйти</button></header><nav id=nav></nav>
  <div id=list></div><div id=map><div id=mapc></div><div id=note></div><button id=pin class=btn onclick=setPin()>📍 Моя остановка — это место</button></div><div id=rpl></div><div id=chips></div><footer id=comp><button onclick="$('#fi').click()">📷</button><button onclick=sendLoc()>📍</button><input type=file id=fi accept="image/*" hidden onchange=sendImg(this)><input id=txt placeholder="Сообщение" onkeydown="if(event.key==='Enter')send()"><button onclick=send()>➤</button></footer></div>`;
  await load();
  if(drv)sb.from('messages').delete().lt('created_at',new Date(Date.now()-7*864e5).toISOString());
@@ -249,6 +268,47 @@ function draw(){if(!rendered.size&&msgs.length)msgs.forEach(m=>rendered.add(m.id
  const L=$('#list'),near=L.scrollHeight-L.scrollTop-L.clientHeight<200;
  L.innerHTML=tab==='admin'?adminHtml():tab==='people'?peopleHtml():tab==='route'?routeHtml():(tab==='dm'&&drv&&!peer)?peersHtml():chatHtml();msgs.forEach(m=>rendered.add(m.id));
  if((tab==='chat'||tab==='dm')&&(near||tab!==lastTab))L.scrollTop=L.scrollHeight;lastTab=tab;if(tab==='chat')markRead();
+}
+function showGroupSettings(){
+ const o=document.createElement('div');
+ o.style.cssText='position:fixed;inset:0;background:var(--bg);z-index:1000;overflow:auto;padding:20px';
+ const isAdm=adm;
+ o.innerHTML=`<div style="display:flex;align-items:center;gap:15px;margin-bottom:20px"><button onclick="this.closest('div').parentNode.remove()">←</button><b>Данные группы</b></div>
+ <div class=card style="text-align:center">
+  <div style="width:100px;height:100px;background:#ccc;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden" onclick="${isAdm?'$(\'#iconInput\').click()':''}">
+    ${cfg.icon?`<img src="${cfg.icon}" style="width:100%;height:100%;object-fit:cover">`:'📷'}
+  </div>
+  <input type=file id=iconInput accept="image/*" hidden onchange="uploadIcon(this)">
+  <b contenteditable="${isAdm}" id=gname>${document.title}</b><br>
+  <small>Группа · ${Object.keys(profiles).length} участников</small>
+ </div>
+ <div class=row><b>Описание</b><br><div contenteditable="${isAdm}" id=gdesc>${cfg.desc||'Группа для родителей и водителя автобуса «Дети Уммы»'}</div></div>
+ <div class=row>
+  <label><input type=checkbox ${prof.muted?'checked':''} onchange="toggleMute(this.checked)"> Отключить уведомления</label>
+ </div>
+ <div class=row><b>Администраторы</b><br>${Object.values(profiles).filter(p=>p.role==='admin'||p.role==='driver').map(p=>`<div>${esc(p.name)}</div>`).join('')}</div>
+ ${isAdm?`<button class=btn onclick="saveGroupSettings()">Сохранить изменения</button>`:''}
+ <button class="btn red" onclick="this.closest('div').parentNode.remove()">Выйти из группы</button>`;
+ document.body.appendChild(o);
+}
+async function uploadIcon(inp){
+ const f=inp.files[0];if(!f)return;
+ toast('Загрузка иконки…');
+ const path='group/icon.jpg';
+ const u=await sb.storage.from('chat').upload(path,f,{upsert:true});
+ if(u.error)return toast(u.error.message);
+ const {data}=sb.storage.from('chat').getPublicUrl(path);
+ cfg.icon=data.publicUrl;
+ await sb.from('app_settings').update({icon:cfg.icon}).eq('id',cfg.id);
+ toast('Иконка обновлена');
+ showGroupSettings();
+}
+async function saveGroupSettings(){
+ const name=$('#gname').innerText,desc=$('#gdesc').innerText;
+ const r=await sb.from('app_settings').update({name:name,desc:desc}).eq('id',cfg.id);
+ if(r.error)return toast(r.error.message);
+ document.title=name;
+ toast('Сохранено');
 }
 function chatHtml(){
  const th=tab==='chat'?null:(drv?peer:me.id);
@@ -545,9 +605,24 @@ const GM={
   if(fit){const b=new google.maps.LatLngBounds();list.forEach(s=>b.extend({lat:s.lat,lng:s.lon}));this.m.fitBounds(b,60)}},
  resize(){google.maps.event.trigger(this.m,'resize')}
 };
+const providers = [
+  'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+  'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
+  'https://{s}.tile.openstreetmap.de/tiles/osmde/{z}/{x}/{y}.png',
+  'https://{s}.tile.openstreetmap.bzh/br/{z}/{x}/{y}.png'
+];
+let currentProvider = 0;
+
 const LF={
  init(el){this.m=L.map(el).setView([37,35.32],13);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,crossOrigin:true,attribution:'© OpenStreetMap, © CARTO'}).addTo(this.m);
+  this.layer = L.tileLayer(providers[currentProvider],{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(this.m);
+  this.layer.on('tileerror', (e) => {
+    if (currentProvider < providers.length - 1) {
+      currentProvider++;
+      this.layer.setUrl(providers[currentProvider]);
+    }
+  });
   this.bus=L.marker([37,35.32],{icon:L.divIcon({html:'<div style="font-size:32px">🚌</div>',className:'',iconSize:[32,32]})});this.g=L.layerGroup().addTo(this.m)},
  setBus(p){this.bus.setLatLng(p).addTo(this.m)},hideBus(){this.bus.remove()},pan(p){this.m.panTo(p)},
  stops(list,fit){this.g.clearLayers();
@@ -595,7 +670,13 @@ const PROTECT=true;
 if(PROTECT){
  ['contextmenu','copy','cut','dragstart','selectstart'].forEach(ev=>document.addEventListener(ev,e=>{if(!/INPUT|TEXTAREA/.test(e.target.tagName))e.preventDefault()}));
  document.addEventListener('keydown',e=>{const k=(e.key||'').toLowerCase();if(e.key==='F12'||((e.ctrlKey||e.metaKey)&&(['u','s','p'].includes(k)||(e.shiftKey&&['i','j','c'].includes(k)))))e.preventDefault()});
- setInterval(()=>{const open=!('ontouchstart' in window)&&(outerWidth-innerWidth>160||outerHeight-innerHeight>220);document.body.style.filter=open?'blur(14px)':'';document.body.style.pointerEvents=open?'none':''},1000);
+ setInterval(()=>{
+  const open=!('ontouchstart' in window)&&(outerWidth-innerWidth>160||outerHeight-innerHeight>220);
+  const w=$('#dev-warn');
+  if(w)w.style.display=open?'block':'none';
+  document.body.style.filter=open?'blur(14px)':'';
+  document.body.style.pointerEvents=open?'none':''
+ },1000);
 }
 /* ---------- интернет: баннер, проверка связи, офлайн-кэш ---------- */
 let online=true;
