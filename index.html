@@ -125,7 +125,7 @@ async function allow(){
  try{actx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}
  start();
 }
-function out(){localStorage.removeItem('cache');localStorage.removeItem('prof');sb.auth.signOut().then(()=>location.reload())}
+function out(){localStorage.removeItem('cache');localStorage.removeItem('prof');localStorage.removeItem('outbox');sb.auth.signOut().then(()=>location.reload())}
 
 /* ---------- данные ---------- */
 async function start(){
@@ -134,24 +134,29 @@ async function start(){
  await load();
  if(drv)sb.from('messages').delete().lt('created_at',new Date(Date.now()-7*864e5).toISOString());
  sb.channel('rt')
- .on('postgres_changes',{event:'*',schema:'public',table:'messages'},e=>{if(e.eventType==='INSERT')msgs.push(e.new);if(e.eventType==='UPDATE')msgs=msgs.map(m=>m.id===e.new.id?e.new:m);if(e.eventType==='DELETE')msgs=msgs.filter(m=>m.id!==e.old.id);draw()})
+ .on('postgres_changes',{event:'*',schema:'public',table:'messages'},e=>{if(e.eventType==='INSERT'&&!msgs.some(m=>m.id===e.new.id)){msgs.push(e.new);msgs.sort((a,b)=>a.created_at<b.created_at?-1:1)}if(e.eventType==='UPDATE')msgs=msgs.map(m=>m.id===e.new.id?e.new:m);if(e.eventType==='DELETE')msgs=msgs.filter(m=>m.id!==e.old.id);draw()})
  .on('postgres_changes',{event:'*',schema:'public',table:'votes'},e=>{const r=e.new;if(r){(votes[r.poll_id]??={})[r.user_id]=r.vote;draw()}})
  .on('postgres_changes',{event:'*',schema:'public',table:'bus'},e=>{bus=e.new;updBus()})
  .on('postgres_changes',{event:'*',schema:'public',table:'reactions'},ev=>{if(ev.eventType==='DELETE'){const x=reacts[ev.old.message_id];if(x)delete x[ev.old.user_id]}else{const r=ev.new;(reacts[r.message_id]??={})[r.user_id]=r.emoji}draw()})
  .on('postgres_changes',{event:'INSERT',schema:'public',table:'alerts',filter:'user_id=eq.'+me.id},()=>ring())
- .subscribe();
+ .subscribe(s=>{if(s==='SUBSCRIBED')sync()});
  draw();
 }
 async function load(){
  const since=new Date(Date.now()-7*864e5).toISOString();
  const [a,b,c,d,e]=await Promise.all([sb.from('profiles').select('*'),sb.from('messages').select('*').gte('created_at',since).order('created_at'),sb.from('votes').select('*'),sb.from('bus').select('*').single(),sb.from('reactions').select('*')]);
+ if(b.error&&msgs.length)return;
  profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);
  msgs=b.data||[];votes={};(c.data||[]).forEach(r=>(votes[r.poll_id]??={})[r.user_id]=r.vote);bus=d.data||{};reacts={};(e.data||[]).forEach(r=>(reacts[r.message_id]??={})[r.user_id]=r.emoji);
  try{if(b.error){const k=JSON.parse(localStorage.getItem('cache')||'null');if(k)({profiles,msgs,votes,bus,reacts}=k)}else localStorage.setItem('cache',JSON.stringify({profiles,msgs,votes,bus,reacts}))}catch(x){}
 }
+let outbox=[];try{outbox=JSON.parse(localStorage.getItem('outbox')||'[]')}catch(e){}
+const saveOb=()=>{try{localStorage.setItem('outbox',JSON.stringify(outbox))}catch(e){}};
+async function flush(){const rest=[];for(const row of outbox){const r=await sb.from('messages').insert(row);if(r.error&&!r.error.code)rest.push(row)}outbox=rest;saveOb()}
 async function post(kind,body,thread=null){
- const row={id:crypto.randomUUID(),author:me.id,author_name:prof.name,kind,body,thread,reply_to:replyTo||null};replyTo=null;rpl();
- for(let i=0;i<4;i++){const r=await sb.from('messages').insert(row);if(!r.error||r.error.code==='23505')return;if(r.error.code||i===3)return toast(online?r.error.message:'Нет интернета — не отправлено');await sleep(1500*(i+1))}
+ const row={id:crypto.randomUUID(),created_at:new Date().toISOString(),author:me.id,author_name:prof.name,kind,body,thread,reply_to:replyTo||null};replyTo=null;rpl();
+ for(let i=0;i<3;i++){const r=await sb.from('messages').insert(row);if(!r.error||r.error.code==='23505')return;if(r.error.code)return toast(r.error.message);await sleep(1200*(i+1))}
+ outbox.push(row);saveOb();toast('Нет связи — сообщение отправится автоматически');draw();
 }
 
 /* ---------- экран ---------- */
@@ -172,7 +177,7 @@ function chatHtml(){
  const th=tab==='chat'?null:(drv?peer:me.id);
  let h=(tab==='dm'&&drv)?'<div class=row onclick="peer=null;draw()">← Назад</div>':'';
  if(tab==='dm'&&!drv)h+='<div class=sys>Личный чат с водителем</div>';
- let d='';return h+msgs.filter(m=>(m.thread||null)===th).map(m=>{const k=new Date(m.created_at).toDateString(),s=k!==d?`<div class=sys style="background:var(--in);color:var(--mu)">${dayLbl(m.created_at)}</div>`:'';d=k;return s+msgHtml(m)}).join('');
+ let d='';return h+[...msgs,...outbox.filter(o=>!msgs.some(m=>m.id===o.id)).map(o=>({...o,pending:1}))].filter(m=>(m.thread||null)===th).map(m=>{const k=new Date(m.created_at).toDateString(),s=k!==d?`<div class=sys style="background:var(--in);color:var(--mu)">${dayLbl(m.created_at)}</div>`:'';d=k;return s+msgHtml(m)}).join('');
 }
 function msgHtml(m){
  const mine=m.author===me.id,t=new Date(m.created_at).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});
@@ -191,7 +196,7 @@ function msgHtml(m){
  let c=esc(m.body);
  if(m.kind==='image')c=`<img src="${URL_}/storage/v1/object/public/chat/${esc(m.body)}" loading=lazy onclick="event.stopPropagation();window.open(this.src)">`;
  if(m.kind==='loc'){const[la,lo]=String(m.body).split(',');c=`<a href="https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=17/${la}/${lo}" target=_blank onclick="event.stopPropagation()">📍 Геопозиция</a>`}
- return`<div class="b ${mine?'me':''}" onclick="menu('${m.id}')">${who}${q}${c}<s>${t}</s>${rh}</div>`;
+ return`<div class="b ${mine?'me':''}" onpointerdown="lp('${m.id}')" onpointerup=lpc() onpointermove=lpc() onpointercancel=lpc() oncontextmenu="lpc();menu('${m.id}');return false">${who}${q}${c}<s>${m.edited?'изменено · ':''}${t}${m.pending?' 🕓':''}</s>${rh}</div>`;
 }
 function peersHtml(){
  const ps=Object.values(profiles).filter(p=>p.role!=='driver');
@@ -296,13 +301,35 @@ async function editP(id){
 async function pwP(id){const pw=prompt('Новый пароль (мин. 6 символов)');if(!pw)return;const r=await sb.rpc('admin_password',{p_id:id,p_pw:pw});toast(r.error?r.error.message:'Пароль изменён')}
 async function delP(id){const p=profiles[id];if(!confirm('Удалить '+p.name+' ('+p.stop+') и всю историю?'))return;const r=await sb.rpc('admin_delete',{p_id:id});if(r.error)return toast(r.error.message);delete profiles[id];draw()}
 function dayLbl(t){const d=new Date(t),s=x=>x.toDateString();return s(d)===s(new Date())?'Сегодня':s(d)===s(new Date(Date.now()-864e5))?'Вчера':d.toLocaleDateString('ru',{day:'numeric',month:'long'})}
+let lpT;
+function lp(id){clearTimeout(lpT);lpT=setTimeout(()=>{navigator.vibrate&&navigator.vibrate(20);menu(id)},450)}
+function lpc(){clearTimeout(lpT)}
 function menu(id){
- const m=msgs.find(x=>x.id===id);if(!m)return;
- const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#0007;z-index:90;display:flex;align-items:flex-end;justify-content:center';
+ const m=msgs.find(x=>x.id===id);if(!m)return;const old=$('#msgm');if(old)old.remove();
+ const o=document.createElement('div');o.id='msgm';o.style.cssText='position:fixed;inset:0;background:#0007;z-index:90;display:flex;align-items:flex-end;justify-content:center';
  o.onclick=e=>{if(e.target===o)o.remove()};
- o.innerHTML=`<div class=card style="width:100%;max-width:420px;margin:0 0 12px;text-align:center"><div style="font-size:30px">${['👍','❤️','😂','😮','🙏'].map(e=>`<span onclick="react('${id}','${e}');this.closest('.card').parentNode.remove()" style="margin:0 7px">${e}</span>`).join('')}</div><button class=btn onclick="replyTo='${id}';this.closest('.card').parentNode.remove();rpl();$('#txt').focus()">↩ Ответить</button>${(m.author===me.id||drv)?`<button class="btn red" onclick="delM('${id}');this.closest('.card').parentNode.remove()">🗑 Удалить у всех</button>`:''}</div>`;
+ const mine=m.author===me.id,cl="this.closest('.card').parentNode.remove()";
+ const b=(t,js,c='')=>`<button class="btn ${c}" onclick="${js};${cl}">${t}</button>`;
+ o.innerHTML=`<div class=card style="width:100%;max-width:420px;margin:0 0 12px;text-align:center"><div style="font-size:30px">${['👍','❤️','😂','😮','🙏'].map(e=>`<span onclick="react('${id}','${e}');${cl}" style="margin:0 7px">${e}</span>`).join('')}</div>`
+  +b('↩ Ответить',`replyTo='${id}';rpl();$('#txt').focus()`)
+  +(mine&&m.kind==='text'?b('✏️ Изменить',`editM('${id}')`):'')
+  +b('ℹ️ Информация',`info('${id}')`)
+  +((mine||drv)?b('🗑 Удалить у всех',`delM('${id}')`,'red'):'')+'</div>';
  document.body.appendChild(o);
 }
+async function editM(id){
+ const m=msgs.find(x=>x.id===id),t=prompt('Изменить сообщение',m.body);if(t===null||!t.trim()||t.trim()===m.body)return;
+ const r=await sb.from('messages').update({body:t.trim(),edited:true}).eq('id',id);if(r.error)return toast(r.error.message);
+ m.body=t.trim();m.edited=true;draw();
+}
+function info(id){
+ const m=msgs.find(x=>x.id===id),rx=Object.entries(reacts[id]||{}).map(([u,e])=>e+' '+((profiles[u]||{}).name||'')).join('\n');
+ alert('От: '+m.author_name+'\n'+new Date(m.created_at).toLocaleString('ru')+(m.edited?'\n(изменено)':'')+(rx?'\n\nРеакции:\n'+rx:''));
+}
+let syncing=false;
+async function sync(){if(!me||syncing)return;syncing=true;try{await flush();await load();draw()}catch(e){}syncing=false}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
+setInterval(sync,45000);
 async function react(id,e){
  if((reacts[id]||{})[me.id]===e){await sb.from('reactions').delete().eq('message_id',id).eq('user_id',me.id);delete reacts[id][me.id]}
  else{const r=await sb.from('reactions').upsert({message_id:id,user_id:me.id,emoji:e});if(r.error)return toast(r.error.message);(reacts[id]??={})[me.id]=e}
@@ -396,8 +423,8 @@ if(PROTECT){
 }
 /* ---------- интернет: баннер, проверка связи, офлайн-кэш ---------- */
 let online=true;
-function setNet(v){if(v===online)return;online=v;$('#net').style.display=v?'none':'block';if(v&&me)load().then(draw).catch(()=>{})}
-addEventListener('offline',()=>setNet(false));addEventListener('online',()=>setNet(true));
+function setNet(v){if(v===online)return;online=v;$('#net').style.display=v?'none':'block';if(v)sync()}
+addEventListener('offline',()=>setNet(false));addEventListener('online',()=>{setNet(true);sync()});
 setInterval(async()=>{try{const c=new AbortController(),t=setTimeout(()=>c.abort(),6000);const r=await fetch(URL_+'/auth/v1/health',{headers:{apikey:KEY_},cache:'no-store',signal:c.signal});clearTimeout(t);setNet(r.status<500)}catch(e){setNet(false)}},12000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 const IC=new URLSearchParams(location.search).get('i');IC?inviteView(IC):init();
