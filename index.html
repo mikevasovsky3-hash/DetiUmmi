@@ -86,7 +86,7 @@ const $=s=>document.querySelector(s);
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dg=p=>String(p||'').replace(/\D/g,'');
 const T={chat:'Чат',route:'Маршрут',people:'Люди',admin:'Админ',map:'Карта',dm:'Личные'};
-let adm,stf,cfg={chat_locked:false},invs=[],logs=[],reacts={},replyTo=null,lastTab,sg,fitted=false,al=[],me,prof,drv,profiles={},msgs=[],votes={},bus={},tab='chat',peer=null,actx,rg,map,mk,pos,lastFix=0,gw,iv,wl;
+let absn=[],reads={},adm,stf,cfg={chat_locked:false},invs=[],logs=[],reacts={},replyTo=null,lastTab,sg,fitted=false,al=[],me,prof,drv,profiles={},msgs=[],votes={},bus={},tab='chat',peer=null,actx,rg,map,mk,pos,lastFix=0,gw,iv,wl;
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',3500)}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -132,7 +132,7 @@ function out(){localStorage.removeItem('cache');localStorage.removeItem('prof');
 
 /* ---------- данные ---------- */
 async function start(){
- $('#root').innerHTML=`<div id=app><header><b>🚌 Дети Уммы</b><small>${esc(prof.name)}${drv?' · водитель':''}</small><button onclick=out()>Выйти</button></header><nav id=nav></nav>
+ $('#root').innerHTML=`<div id=app><header><b>🚌 Дети Уммы</b><small>${esc(prof.name)}${drv?' · водитель':''}</small><button onclick=guide()>❓</button><button onclick=out()>Выйти</button></header><nav id=nav></nav>
  <div id=list></div><div id=map><div id=note></div><button id=pin class=btn onclick=setPin()>📍 Моя остановка — это место</button></div><div id=rpl></div><div id=chips></div><footer id=comp><button onclick="$('#fi').click()">📷</button><button onclick=sendLoc()>📍</button><input type=file id=fi accept="image/*" hidden onchange=sendImg(this)><input id=txt placeholder="Сообщение" onkeydown="if(event.key==='Enter')send()"><button onclick=send()>➤</button></footer></div>`;
  await load();
  if(drv)sb.from('messages').delete().lt('created_at',new Date(Date.now()-7*864e5).toISOString());
@@ -143,16 +143,17 @@ async function start(){
  .on('postgres_changes',{event:'*',schema:'public',table:'reactions'},ev=>{if(ev.eventType==='DELETE'){const x=reacts[ev.old.message_id];if(x)delete x[ev.old.user_id]}else{const r=ev.new;(reacts[r.message_id]??={})[r.user_id]=r.emoji}draw()})
  .on('postgres_changes',{event:'*',schema:'public',table:'app_settings'},ev=>{cfg=ev.new;draw()})
  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'profiles'},ev=>{if(ev.new.id===me.id){prof=ev.new;flags();if(prof.blocked)return out();draw()}})
+ .on('postgres_changes',{event:'INSERT',schema:'public',table:'message_reads'},ev=>{(reads[ev.new.message_id]??=new Set()).add(ev.new.user_id);drawSoon()})
  .on('postgres_changes',{event:'INSERT',schema:'public',table:'alerts',filter:'user_id=eq.'+me.id},()=>ring())
  .subscribe(s=>{if(s==='SUBSCRIBED')sync()});
- draw();
+ draw();if(!localStorage.getItem('guide'))setTimeout(guide,600);
 }
 async function load(){
  const since=new Date(Date.now()-7*864e5).toISOString();
- const [a,b,c,d,e,f]=await Promise.all([sb.from('profiles').select('*'),sb.from('messages').select('*').gte('created_at',since).order('created_at'),sb.from('votes').select('*'),sb.from('bus').select('*').single(),sb.from('reactions').select('*'),sb.from('app_settings').select('*').single()]);
+ const [a,b,c,d,e,f,g,k]=await Promise.all([sb.from('profiles').select('*'),sb.from('messages').select('*').gte('created_at',since).order('created_at'),sb.from('votes').select('*'),sb.from('bus').select('*').single(),sb.from('reactions').select('*'),sb.from('app_settings').select('*').single(),sb.from('absences').select('*'),sb.from('message_reads').select('*')]);
  if(b.error&&msgs.length)return;
  profiles={};(a.data||[]).forEach(p=>profiles[p.id]=p);
- msgs=b.data||[];votes={};(c.data||[]).forEach(r=>(votes[r.poll_id]??={})[r.user_id]=r.vote);bus=d.data||{};reacts={};(e.data||[]).forEach(r=>(reacts[r.message_id]??={})[r.user_id]=r.emoji);cfg=f.data||cfg;
+ msgs=b.data||[];votes={};(c.data||[]).forEach(r=>(votes[r.poll_id]??={})[r.user_id]=r.vote);bus=d.data||{};reacts={};(e.data||[]).forEach(r=>(reacts[r.message_id]??={})[r.user_id]=r.emoji);cfg=f.data||cfg;absn=g.data||[];reads={};(k.data||[]).forEach(r=>(reads[r.message_id]??=new Set()).add(r.user_id));
  try{if(b.error){const k=JSON.parse(localStorage.getItem('cache')||'null');if(k)({profiles,msgs,votes,bus,reacts}=k)}else localStorage.setItem('cache',JSON.stringify({profiles,msgs,votes,bus,reacts}))}catch(x){}
 }
 let outbox=[];try{outbox=JSON.parse(localStorage.getItem('outbox')||'[]')}catch(e){}
@@ -176,7 +177,7 @@ function draw(){
  if(isMap){initMap();return}
  const L=$('#list'),near=L.scrollHeight-L.scrollTop-L.clientHeight<200;
  L.innerHTML=tab==='admin'?adminHtml():tab==='people'?peopleHtml():tab==='route'?routeHtml():(tab==='dm'&&drv&&!peer)?peersHtml():chatHtml();
- if((tab==='chat'||tab==='dm')&&(near||tab!==lastTab))L.scrollTop=L.scrollHeight;lastTab=tab;
+ if((tab==='chat'||tab==='dm')&&(near||tab!==lastTab))L.scrollTop=L.scrollHeight;lastTab=tab;if(tab==='chat')markRead();
 }
 function chatHtml(){
  const th=tab==='chat'?null:(drv?peer:me.id);
@@ -192,8 +193,8 @@ function msgHtml(m){
  if(m.kind==='poll'){
   const v=votes[m.id]||{};
   if(drv){const y=Object.values(v).filter(x=>x==='yes').length,n=Object.values(v).filter(x=>x==='no').length,tot=Object.values(profiles).filter(p=>p.role!=='driver').length;
-   return`<div class=card>🗓 <b>${esc(m.body)}</b><br>👍 ${y} · ❌ ${n} · без ответа ${tot-y-n}</div>`}
-  return`<div class=card>🗓 <b>${esc(m.body)}</b><br>Ребёнок едет?<br><button class="${v[me.id]==='yes'?'on':''}" onclick="vote('${m.id}','yes')">👍 Едем</button><button class="${v[me.id]==='no'?'on':''}" onclick="vote('${m.id}','no')">❌ Не едем</button></div>`;
+   return`<div class=card>🗓 <b>${esc(m.body)}</b><br>👍 ${y} · ❌ ${n} · без ответа ${tot-y-n} · видели ${(reads[m.id]||new Set()).size}</div>`}
+  return`<div class=card>🗓 <b>${esc(m.body)}</b><br>Ребёнок едет?<br>${voteOpen(m)?`<button class="${v[me.id]==='yes'?'on':''}" onclick="vote('${m.id}','yes')">👍 Едем</button><button class="${v[me.id]==='no'?'on':''}" onclick="vote('${m.id}','no')">❌ Не едем</button>`:'<small>Приём ответов закрыт'+(v[me.id]?': ваш ответ '+(v[me.id]==='yes'?'👍':'❌'):'')+'</small>'}<br><button onclick="absDlg()">🏖 Не едем долго</button></div>`;
  }
  const who=(!mine&&(tab==='chat'||drv))?`<i>${esc(m.author_name)}</i>`:'';
  const rp=m.reply_to&&msgs.find(x=>x.id===m.reply_to),q=rp?`<div class=q><b>${esc(rp.author_name)}</b><br>${esc((rp.kind==='image'?'📷 Фото':rp.kind==='loc'?'📍 Геопозиция':rp.body)||'').slice(0,80)}</div>`:'';
@@ -201,7 +202,7 @@ function msgHtml(m){
  let c=esc(m.body);
  if(m.kind==='image')c=`<img src="${URL_}/storage/v1/object/public/chat/${esc(m.body)}" loading=lazy onclick="event.stopPropagation();window.open(this.src)">`;
  if(m.kind==='loc'){const[la,lo]=String(m.body).split(',');c=`<a href="https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=17/${la}/${lo}" target=_blank onclick="event.stopPropagation()">📍 Геопозиция</a>`}
- return`<div class="b ${mine?'me':''}" onpointerdown="lp('${m.id}')" onpointerup=lpc() onpointermove=lpc() onpointercancel=lpc() oncontextmenu="lpc();menu('${m.id}');return false">${who}${q}${c}<s>${m.edited?'изменено · ':''}${t}${m.pending?' 🕓':''}</s>${rh}</div>`;
+ return`<div class="b ${mine?'me':''}" onpointerdown="lp('${m.id}')" onpointerup=lpc() onpointermove=lpc() onpointercancel=lpc() oncontextmenu="lpc();menu('${m.id}');return false">${who}${q}${c}<s>${m.edited?'изменено · ':''}${t}${m.pending?' 🕓':mine?tick(m):''}</s>${rh}</div>`;
 }
 function peersHtml(){
  const ps=Object.values(profiles).filter(p=>p.role!=='driver');
@@ -210,7 +211,7 @@ function peersHtml(){
 }
 async function vote(pid,v){
  const r=await sb.from('votes').upsert({poll_id:pid,user_id:me.id,vote:v});
- if(r.error)return toast(r.error.message);
+ if(r.error)return toast('Приём ответов закрыт');
  (votes[pid]??={})[me.id]=v;draw();
 }
 async function send(){
@@ -229,7 +230,7 @@ function routeHtml(){
  <button class=btn onclick="buildRoute()">🧭 Отправить порядок остановок</button>
  <button class=btn onclick="invite()">🔗 Пригласить по QR / ссылке</button>
  <div class=sys>${poll?`👍 ${y} · ❌ ${n} · без ответа ${ps.length-y-n}`:'Опроса ещё не было'}</div>`;
- return h+ps.map(p=>{const s=v[p.id];return`<div class="row ${s==='yes'?'':'no'}"><b>${s==='yes'?'👍':s==='no'?'❌':'⏳'} ${esc(p.stop)}</b> · ${esc(p.child)}<br><small>${esc(p.name)}</small><br>
+ return h+ps.map(p=>{const s=v[p.id],abs=absOf(p.id);return`<div class="row ${s==='yes'&&!abs?'':'no'}"><b>${abs?'🏖':s==='yes'?'👍':s==='no'?'❌':'⏳'} ${esc(p.stop)}</b> · ${esc(p.child)}<br><small>${esc(p.name)}</small><br>
  <button onclick="eta('${p.id}')">⏱ Буду через…</button><button onclick="arrived('${p.id}')">✅ Прибыл</button><button onclick="wake('${p.id}')">⏰ Разбудить</button><br>
  <a href="tel:+${dg(p.phone)}">📞 Позвонить</a><a href="https://wa.me/${dg(p.phone)}" target=_blank>💬 WhatsApp</a></div>`}).join('');
 }
@@ -251,7 +252,7 @@ async function startRoute(){
  gw=navigator.geolocation.watchPosition(p=>{pos=p.coords;lastFix=Date.now()},e=>toast('Геопозиция: '+e.message),{enableHighAccuracy:true,maximumAge:0,timeout:10000});
  iv=setInterval(async()=>{
   if(pos)await sb.from('bus').update({lat:pos.latitude,lon:pos.longitude,active:true,updated_at:new Date().toISOString()}).eq('id',1);
-  const w=$('#warn');if(w)w.style.display=Date.now()-lastFix>10000?'block':'none';
+  const w=$('#warn');if(w)w.style.display=Date.now()-lastFix>10000?'block':'none';nearCheck();
  },3000);
  post('text','🚌 Выезжаю! Автобус на карте.');draw();
 }
@@ -329,7 +330,7 @@ async function editM(id){
 }
 function info(id){
  const m=msgs.find(x=>x.id===id),rx=Object.entries(reacts[id]||{}).map(([u,e])=>e+' '+((profiles[u]||{}).name||'')).join('\n');
- alert('От: '+m.author_name+'\n'+new Date(m.created_at).toLocaleString('ru')+(m.edited?'\n(изменено)':'')+(rx?'\n\nРеакции:\n'+rx:''));
+ alert('От: '+m.author_name+'\n'+new Date(m.created_at).toLocaleString('ru')+(m.edited?'\n(изменено)':'')+(rx?'\n\nРеакции:\n'+rx:'')+'\n\nПрочитали: '+(reads[id]||new Set()).size+(adm?' ('+[...(reads[id]||[])].map(u=>(profiles[u]||{}).name||'?').join(', ')+')':''));
 }
 let syncing=false;
 async function sync(){if(!me||syncing)return;syncing=true;try{await flush();await load();draw()}catch(e){}syncing=false}
@@ -378,7 +379,7 @@ function buildRoute(){
  const prev=[...msgs].reverse().find(m=>m.kind==='route');let order=[];
  try{order=JSON.parse(prev.body).map(s=>s.n)}catch(e){}
  names.sort((a,b)=>{const x=order.indexOf(a),y=order.indexOf(b);return(x<0?999:x)-(y<0?999:y)||a.localeCompare(b,'ru')});
- rb=names.map(n=>({n,on:!v||ps.some(p=>p.stop.trim()===n&&v[p.id]==='yes')}));rbDraw();
+ rb=names.map(n=>({n,on:!v||ps.some(p=>p.stop.trim()===n&&v[p.id]==='yes'&&!absOf(p.id))}));rbDraw();
 }
 function rbDraw(){
  let o=$('#rbm');if(!o){o=document.createElement('div');o.id='rbm';o.style.cssText='position:fixed;inset:0;background:#000b;z-index:90;display:flex;align-items:center;justify-content:center;padding:12px';document.body.appendChild(o)}
@@ -411,10 +412,53 @@ function adminHtml(){
  const inv=invs.map(i=>`<div class=row><b>${esc(i.stop)}</b> · ${i.role==='educator'?'воспитатель':'родитель'}<br><small>до ${new Date(i.expires_at).toLocaleString('ru')}</small><br><a href="${APP_URL}?i=${i.code}" target=_blank>🔗 Ссылка</a><button onclick="sb.from('invites').delete().eq('code','${i.code}').then(loadAdmin)">Отозвать</button></div>`).join('');
  return`<div class=sys>Сообщений за 7 дней: ${msgs.length}${adm?' · людей: '+Object.values(profiles).filter(p=>p.role!=='driver').length:''}</div>`
  +`<div class=row><b>Чат</b>${cfg.chat_locked?' <small>(закрыт для всех, кроме администрации)</small>':''}<br>`
- +(adm?`<button onclick="rpc('admin_lock_chat',{p_locked:${!cfg.chat_locked}},'Готово').then(loadAdmin)">${cfg.chat_locked?'🔓 Открыть чат':'🔒 Закрыть чат'}</button><button onclick="clearChat(7)">🧹 Старше 7 дней</button><button onclick="clearChat(0)">🗑 Очистить весь чат</button>`:'<small>Долгое нажатие на сообщение: закрепить, удалить, заглушить автора.</small>')
+ +(adm?`<button onclick="rpc('admin_lock_chat',{p_locked:${!cfg.chat_locked}},'Готово').then(loadAdmin)">${cfg.chat_locked?'🔓 Открыть чат':'🔒 Закрыть чат'}</button><button onclick="clearChat(7)">🧹 Старше 7 дней</button><button onclick="clearChat(0)">🗑 Очистить весь чат</button><button onclick="setCut()">⏰ Дедлайн опроса: ${(cfg.vote_cutoff||'08:00').slice(0,5)}</button>`:'<small>Долгое нажатие на сообщение: закрепить, удалить, заглушить автора.</small>')
  +(pm?`<br><small>📌 ${esc(pm.kind==='text'?pm.body:'вложение').slice(0,50)}</small> <button onclick="pin('${pm.id}',false)">Открепить</button>`:'')+'</div>'
  +(drv?`<div class=row><b>Активные приглашения</b>${inv||'<br><small>нет</small>'}</div>`:'')
  +(adm?`<div class=row><b>Журнал действий</b>${logs.map(l=>`<br><small>${new Date(l.at).toLocaleString('ru',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})} · ${esc(l.actor_name)}: ${esc(l.action)} ${esc(l.target)}</small>`).join('')||'<br><small>пусто</small>'}</div>`:'');
+}
+let dt;const drawSoon=()=>{clearTimeout(dt);dt=setTimeout(draw,400)};
+const marked=new Set(),notified=new Set();
+function tick(m){const r=reads[m.id];return r&&[...r].some(u=>u!==me.id)?' <span style="color:#53bdeb">✓✓</span>':' ✓'}
+function markRead(){
+ if(document.visibilityState!=='visible')return;
+ const ids=msgs.filter(m=>m.author!==me.id&&!marked.has(m.id)&&!(reads[m.id]&&reads[m.id].has(me.id))).map(m=>m.id);
+ if(!ids.length)return;ids.forEach(i=>marked.add(i));
+ sb.from('message_reads').upsert(ids.map(i=>({message_id:i,user_id:me.id})),{ignoreDuplicates:true}).then(r=>{if(r.error)ids.forEach(i=>marked.delete(i))});
+}
+function pastCut(m){
+ const tz=cfg.tz||'Europe/Istanbul',[hh,mm]=(cfg.vote_cutoff||'08:00').split(':').map(Number),loc=d=>new Date(d.toLocaleString('en-US',{timeZone:tz}));
+ const cr=loc(new Date(m.created_at)),cut=new Date(cr);cut.setHours(hh,mm,0,0);if(cut<=cr)cut.setDate(cut.getDate()+1);
+ return loc(new Date())>cut;
+}
+function voteOpen(m){
+ const r=[...msgs].reverse().find(x=>x.kind==='route'&&x.created_at>m.created_at),mine=(prof.stop||'').trim().toLowerCase();
+ if(r){try{if(JSON.parse(r.body).some(s=>s.d&&s.n.trim().toLowerCase()===mine))return false}catch(e){}}
+ return !pastCut(m);
+}
+function absOf(id){const t=new Date(Date.now()+(new Date().getHours()>=12?864e5:0)).toLocaleDateString('sv');return absn.find(a=>a.user_id===id&&a.from_d<=t&&t<=a.to_d)}
+function absDlg(){
+ const mine=absn.filter(a=>a.user_id===me.id),td=new Date().toLocaleDateString('sv'),o=document.createElement('div');
+ o.style.cssText='position:fixed;inset:0;background:#000b;z-index:90;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto';
+ o.innerHTML=`<div class=card style="max-width:360px;width:100%"><b>🏖 Не едем долго</b><br><small>В эти дни водитель вас не ждёт, отвечать на опрос не нужно.</small><br>С <input type=date id=af value="${td}" min="${td}"> по <input type=date id=at value="${td}" min="${td}">${mine.map(a=>`<div class=row>${a.from_d} — ${a.to_d} <button onclick="delAbs('${a.from_d}','${a.to_d}',this)">Отменить</button></div>`).join('')}<button class=btn onclick="saveAbs(this)">Сохранить</button><button class="btn red" onclick="this.closest('.card').parentNode.remove()">Закрыть</button></div>`;
+ document.body.appendChild(o);
+}
+async function saveAbs(b){const f=$('#af').value,t=$('#at').value;if(!f||!t||t<f)return toast('Проверьте даты');const r=await sb.from('absences').insert({user_id:me.id,from_d:f,to_d:t});if(r.error)return toast(r.error.message);absn.push({user_id:me.id,from_d:f,to_d:t});toast('Сохранено');b.closest('.card').parentNode.remove()}
+async function delAbs(f,t,b){const r=await sb.from('absences').delete().eq('user_id',me.id).eq('from_d',f).eq('to_d',t);if(r.error)return toast(r.error.message);absn=absn.filter(a=>!(a.user_id===me.id&&a.from_d===f&&a.to_d===t));b.closest('.row').remove()}
+async function setCut(){const t=prompt('Время закрытия опроса (ЧЧ:ММ). Ответы закрываются и раньше, если автобус проехал остановку.',(cfg.vote_cutoff||'08:00').slice(0,5));if(!/^\d{1,2}:\d{2}$/.test(t||''))return;await rpc('admin_set_cutoff',{p_time:t},'Сохранено')}
+function dist(a,b,c,d){const r=x=>x*Math.PI/180,x=r(c-a),y=r(d-b),q=Math.sin(x/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(y/2)**2;return 12742e3*Math.asin(Math.sqrt(q))}
+function nearCheck(){
+ if(!pos)return;const m=[...msgs].reverse().find(x=>x.kind==='route');if(!m)return;
+ let st;try{st=JSON.parse(m.body)}catch(e){return}
+ const nx=st.find(s=>!s.d);if(!nx||notified.has(m.id+nx.n))return;
+ const ps=Object.values(profiles).filter(p=>p.role!=='driver'&&p.lat!=null&&(p.stop||'').trim().toLowerCase()===nx.n.trim().toLowerCase());
+ if(ps.length&&Math.min(...ps.map(p=>dist(pos.latitude,pos.longitude,p.lat,p.lon)))<300){notified.add(m.id+nx.n);post('eta','Автобус рядом с остановкой «'+nx.n+'» (менее 300 м)')}
+}
+function guide(){
+ const ios=/iphone|ipad/i.test(navigator.userAgent),o=document.createElement('div');
+ o.style.cssText='position:fixed;inset:0;background:#000b;z-index:90;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto';
+ o.innerHTML=`<div class=card style="max-width:380px;width:100%;text-align:left"><b>Как пользоваться</b><br><br>1. ${ios?'Нажмите «Поделиться» ⬆️ → «На экран Домой»':'Меню ⋮ → «Установить приложение»'}, чтобы открывать как обычное приложение.<br>2. Разрешите уведомления и звук. Если вы отказали, включите их в настройках сайта (значок замка у адреса).<br>3. Вечером ответьте на опрос: 👍 едем, ❌ не едем. Ответ можно менять до дедлайна и пока автобус не проехал вашу остановку.<br>4. Утром смотрите маршрут в чате: зелёные остановки пройдены, красные впереди. Карта показывает автобус.<br>5. Если водитель вас «будит», нажмите «Я выхожу».<br>6. Долго не едете? В опросе нажмите «Не едем долго».<br>7. Долгое нажатие на сообщение открывает меню: ответить, реакция, изменить, удалить.<button class=btn onclick="localStorage.setItem('guide','1');this.closest('.card').parentNode.remove()">Понятно</button></div>`;
+ document.body.appendChild(o);
 }
 /* ---------- карта ---------- */
 function initMap(){
